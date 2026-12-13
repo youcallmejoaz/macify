@@ -2,6 +2,8 @@ name: tablet-preview
 on:
   push:
     branches: [preview/tablet]
+permissions:
+  contents: write
 jobs:
   preview:
     runs-on: windows-latest
@@ -13,8 +15,9 @@ jobs:
       - run: dotnet publish src/Macify/Macify.csproj -c Release -r win-x64 -o dist
       - run: .github/preview/tablet.ps1
         shell: pwsh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots
-          path: shots
+      - if: always()
+        shell: pwsh
+        run: |
+          git config user.name Macify; git config user.email macify@users.noreply.github.com
+          git checkout --orphan preview-shots; git rm -rfq --cached .
+          git add -f shots; git commit -qm "shots ${{ github.run_id }}"; git push -f origin preview-shots
