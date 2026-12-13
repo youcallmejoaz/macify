@@ -207,6 +207,27 @@ public sealed class MenuBar
     static UIElement DimGlyph(string g) { var t = Ui.Glyph(g, 14); t.Opacity = 0.35; return t; }
 
     // ------------------------------------------------------------------ menus
+    /// <summary>Recently opened files, from Windows' own Recent list (what Start shows as "Recommended").</summary>
+    static MenuItem RecentItems()
+    {
+        var root = Ui.Item("Recent Items", null);
+        try
+        {
+            string dir = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
+            var files = new System.IO.DirectoryInfo(dir).EnumerateFiles("*.lnk")
+                .OrderByDescending(f => f.LastWriteTimeUtc).Take(12).ToList();
+            foreach (var f in files)
+            {
+                string path = f.FullName;
+                root.Items.Add(Ui.Item(System.IO.Path.GetFileNameWithoutExtension(f.Name), () => AppCatalog.Open(path)));
+            }
+            if (files.Count > 0) root.Items.Add(Ui.Sep());
+            root.Items.Add(Ui.Item("Open Recent Folder", () => AppCatalog.Open(dir)));
+        }
+        catch { root.Items.Add(Ui.Item("No recent items", null, enabled: false)); }
+        return root;
+    }
+
     ContextMenu LogoMenu()
     {
         string user = Environment.UserName;
@@ -218,6 +239,9 @@ public sealed class MenuBar
             Ui.Item("Microsoft Store…", () => AppCatalog.Open("ms-windows-store:")),
             Ui.Sep(),
             Ui.Item("Macify Settings…", () => _shell.OpenSettings(), gesture: "⌘,"),
+            Ui.Item("Launchpad", () => _shell.ToggleLaunchpad(), gesture: "⊞"),
+            Ui.Sep(),
+            RecentItems(),
             Ui.Sep(),
             Ui.Item("Force Quit…", () => AppCatalog.Launch("taskmgr.exe"), gesture: "⌥⌘⎋"),
             Ui.Sep(),

@@ -67,6 +67,8 @@ public sealed class Settings
 
     // Keyboard
     public bool MacShortcuts { get; set; } = true;
+    public string WinKeyAction { get; set; } = "Launchpad"; // Launchpad | Spotlight | Start
+    public bool DockShowLaunchpad { get; set; } = true;
 
     // Wallpaper / cursors / sounds
     public bool DynamicWallpaper { get; set; } = false;

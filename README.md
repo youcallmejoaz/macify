@@ -51,3 +51,13 @@ Built to run at login: event-driven (no busy polling), the app catalog loads abo
 - When Explorer restarts or the PC wakes from sleep, Macify hides the taskbar again, re-reserves its space and checks the wallpaper.
 - **Protect my wallpaper** (on by default) keeps a copy of your picture wallpaper and puts it back if the desktop turns blank.
 - To stop it starting with Windows, turn off *Open Macify at login* in Settings › General.
+
+## Launchpad (replaces Start)
+
+Tap the Windows key (or Ctrl+Esc) and Launchpad opens instead of the Start menu: every installed app in a paged grid over your blurred wallpaper.
+- Type to search, arrow keys to move, Enter to open, Esc to close. Scroll or click the dots to change page.
+- Right-click an app: Keep in Dock, Show in File Explorer, Uninstall.
+- Also in the Dock (next to File Explorer), the Apple menu, and as a hot-corner action.
+- Windows-key shortcuts (Win+D, Win+E, Win+L, Win+V, Win+Shift+S…) still work. To get Start back: Settings › Keyboard › *Windows key opens* › Start menu.
+
+Everything else Start did is already covered: power, lock and log out are in the Apple menu, along with **Recent Items**; search is Spotlight; settings is *System Settings…*.

@@ -58,7 +58,7 @@ public sealed class DockBar
 
     sealed class Tile
     {
-        public string Kind = "app";       // app | sep | trash | downloads
+        public string Kind = "app";       // app | launchpad | sep | trash | downloads
         public string Key = "";
         public string Name = "";
         public DockItem? Pinned;
@@ -294,6 +294,7 @@ public sealed class DockBar
             foreach (var w in ws) claimed.Add(w.Hwnd);
             model.Add(new Tile { Key = "pin:" + pin.Launch, Name = pin.Name, Pinned = pin, Windows = ws });
         }
+        if (S.DockShowLaunchpad) model.Insert(Math.Min(1, model.Count), new Tile { Kind = "launchpad", Key = "launchpad", Name = "Launchpad" });
         var groups = new Dictionary<string, List<AppWindow>>();
         foreach (var w in windows)
         {
@@ -420,6 +421,7 @@ public sealed class DockBar
             {
                 "trash" => TrashIcon(),
                 "downloads" => IconLoader.Get(DownloadsPath(), IconPixels),
+                "launchpad" => LaunchpadIcon(),
                 _ => t.Pinned != null
                     ? IconLoader.ForApp(t.Pinned.ExePath, t.Pinned.Aumid, t.Pinned.Launch, IconPixels)
                     : IconLoader.ForApp(t.Windows.FirstOrDefault()?.ExePath, t.Windows.FirstOrDefault()?.Aumid, null, IconPixels),
@@ -427,6 +429,26 @@ public sealed class DockBar
         }
         catch (Exception ex) { Log.Error("dock icon " + t.Name, ex); }
         return src ?? Placeholder(t.Name);
+    }
+
+    static ImageSource? _launchpadIcon;
+    /// <summary>Grey rounded square with a 3×3 grid of coloured squares.</summary>
+    static ImageSource LaunchpadIcon()
+    {
+        if (_launchpadIcon != null) return _launchpadIcon;
+        var g = new DrawingGroup();
+        g.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 64, 64))));
+        var bg = new LinearGradientBrush(Color.FromRgb(0xF4, 0xF4, 0xF6), Color.FromRgb(0xC9, 0xCA, 0xD0), 90);
+        g.Children.Add(new GeometryDrawing(bg, new Pen(new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)), 0.6), new RectangleGeometry(new Rect(4, 4, 56, 56), 13, 13)));
+        var colors = new[] { 0xFF5F57, 0xFEBC2E, 0x28C840, 0x0A84FF, 0xBF5AF2, 0xFF375F, 0x64D2FF, 0xFF9F0A, 0x30D158 };
+        for (int i = 0; i < 9; i++)
+        {
+            int c = colors[i];
+            var b = new SolidColorBrush(Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c));
+            g.Children.Add(new GeometryDrawing(b, null, new RectangleGeometry(new Rect(15 + (i % 3) * 12.5, 15 + (i / 3) * 12.5, 9, 9), 2.5, 2.5)));
+        }
+        var img = new DrawingImage(g); img.Freeze();
+        return _launchpadIcon = img;
     }
 
     /// <summary>Rounded square with the app's initial, so a tile is never an invisible, unclickable gap.</summary>
@@ -571,6 +593,7 @@ public sealed class DockBar
         {
             case "trash": AppCatalog.Launch("explorer.exe", "shell:RecycleBinFolder"); return;
             case "downloads": AppCatalog.Open(DownloadsPath()); return;
+            case "launchpad": Shell.Current?.ToggleLaunchpad(); return;
         }
         var live = t.Windows.Where(w => Native.IsWindow(w.Hwnd)).ToList();
         if (live.Count == 0)
@@ -611,7 +634,13 @@ public sealed class DockBar
     {
         _label.Visibility = Visibility.Hidden;
         var items = new List<object>();
-        if (t.Kind == "trash")
+        if (t.Kind == "launchpad")
+        {
+            items.Add(Ui.Item("Open", () => Click(t)));
+            items.Add(Ui.Sep());
+            items.Add(Ui.Item("Remove from Dock", () => { S.DockShowLaunchpad = false; Settings.Commit(); }));
+        }
+        else if (t.Kind == "trash")
         {
             items.Add(Ui.Item("Open", () => Click(t)));
             items.Add(Ui.Sep());
@@ -698,28 +727,37 @@ public sealed class DockBar
         _pressTile.Img.Opacity = _pressPoint.Y - p.Y > Base * 1.5 ? 0.3 : 0.75; // dragged far up → will be removed
         var pins = S.Pinned!;
         int from = pins.IndexOf(_pressTile.Pinned);
-        int to = InsertIndex(p.X, pins.Count);
+        int to = InsertIndex(p.X);
         if (to != from && to >= 0 && from >= 0)
         {
             pins.RemoveAt(from);
             pins.Insert(Math.Min(to, pins.Count), _pressTile.Pinned);
-            _tiles.Remove(_pressTile);
-            _tiles.Insert(Math.Min(to, _tiles.Count), _pressTile);
+            // the pinned tiles keep their slots in the Dock; refill those slots in the new pin order
+            var slots = Enumerable.Range(0, _tiles.Count).Where(i => _tiles[i].Pinned != null && _tiles[i].Key.StartsWith("pin:")).ToList();
+            var byPin = _tiles.Where(t => t.Pinned != null && t.Key.StartsWith("pin:")).ToList();
+            var ordered = pins.Select(pin => byPin.FirstOrDefault(t => t.Pinned == pin)).Where(t => t != null).ToList();
+            for (int j = 0; j < slots.Count && j < ordered.Count; j++) _tiles[slots[j]] = ordered[j]!;
             Place();
         }
     }
 
-    int InsertIndex(double x, int pinCount)
+    /// <summary>Which pin position the pointer is over (index into S.Pinned).</summary>
+    int InsertIndex(double x)
     {
         double total = _tiles.Sum(t => t.Width(Base));
         double left = (_winW - total) / 2;
-        for (int i = 0; i < pinCount && i < _tiles.Count; i++)
+        int k = -1;
+        foreach (var t in _tiles)
         {
-            double w = _tiles[i].Width(Base);
-            if (x < left + w) return i;
+            double w = t.Width(Base);
+            if (t.Pinned != null && t.Key.StartsWith("pin:"))
+            {
+                k++;
+                if (x < left + w) return k;
+            }
             left += w;
         }
-        return pinCount - 1;
+        return k;
     }
 
     bool _releasing;

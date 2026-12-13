@@ -19,6 +19,10 @@ public sealed class KeyboardHook : IDisposable
 
     public bool MacShortcuts { get; set; }
     public bool MissionControlHotkey { get; set; }
+    /// <summary>"Launchpad", "Spotlight" or "Start" (leave Windows alone).</summary>
+    public string WinKeyAction { get; set; } = "Launchpad";
+    bool _winDown, _winCombo;
+    const ushort VK_RWIN = 0x5C;
 
     /// <summary>Raised on the hook thread; marshal to UI yourself.</summary>
     public event Action<string>? Command;
@@ -76,6 +80,28 @@ public sealed class KeyboardHook : IDisposable
     /// <summary>Returns true to swallow the key.</summary>
     bool Handle(uint vk, bool down)
     {
+        // A lone tap of the Windows key opens Launchpad instead of Start. Win + anything (Win+D, Win+E, Win+L…) is untouched.
+        if (vk is VK_LWIN or VK_RWIN && WinKeyAction != "Start")
+        {
+            if (down)
+            {
+                if (!_winDown) { _winDown = true; _winCombo = false; }
+                return false;
+            }
+            _winDown = false;
+            if (_winCombo) return false;
+            // slip an unassigned key in before the release so Windows sees a "combo" and doesn't open Start
+            Native.Send(Native.Key(VK_MASK, false), Native.Key(VK_MASK, true), Native.Key((ushort)vk, true));
+            Command?.Invoke(WinKeyAction);
+            return true;
+        }
+        if (_winDown && down) _winCombo = true;
+        if (vk == VK_ESCAPE && _ctrlDown && WinKeyAction != "Start" && !_lAltDown)
+        {
+            if (down) Command?.Invoke(WinKeyAction); // Ctrl+Esc is the other way into Start
+            return true;
+        }
+
         if (vk is VK_LCONTROL or VK_RCONTROL) _ctrlDown = down;
         if (vk is VK_LSHIFT or VK_RSHIFT) _shiftDown = down;
 

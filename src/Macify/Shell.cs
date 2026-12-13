@@ -109,6 +109,7 @@ public sealed class Shell
 
             _keys.MacShortcuts = s.MacShortcuts;
             _keys.MissionControlHotkey = s.MissionControlHotkey;
+            _keys.WinKeyAction = s.WinKeyAction;
             UpdateSpotlightHotkey();
 
             if (s.MacNotifications) { if (!Notifications.Running) _ = Notifications.Start(); }
@@ -223,6 +224,7 @@ public sealed class Shell
         {
             case "Spotlight": if (Settings.Current.SpotlightEnabled) ToggleSpotlight(); break;
             case "MissionControl": ShowMissionControl(); break;
+            case "Launchpad": ToggleLaunchpad(); break;
             case "Minimize":
                 var fg = Native.GetForegroundWindow();
                 if (WindowTracker.IsAppWindow(fg)) WindowTracker.Minimize(fg);
@@ -245,6 +247,7 @@ public sealed class Shell
         switch (action)
         {
             case "MissionControl": ShowMissionControl(); break;
+            case "Launchpad": ToggleLaunchpad(); break;
             case "ShowDesktop": Native.Chord(0x5B, 0x44); break; // Win+D
             case "Spotlight": ToggleSpotlight(); break;
             case "NotificationCenter": ToggleNotificationCenter(); break;
@@ -255,6 +258,13 @@ public sealed class Shell
                 break;
             case "DisplaySleep": Power.DisplaySleep(); break;
         }
+    }
+
+    public void ToggleLaunchpad()
+    {
+        if (_mc != null) return;
+        _cc?.HidePanel(); _nc?.HidePanel();
+        LaunchpadWindow.Toggle();
     }
 
     public void ToggleSpotlight() { _spotlight ??= new SpotlightWindow(); _spotlight.Toggle(); }

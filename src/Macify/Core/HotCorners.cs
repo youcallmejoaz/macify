@@ -7,7 +7,7 @@ namespace Macify.Core;
 public sealed class HotCorners
 {
     public static readonly string[] Actions =
-        { "None", "MissionControl", "ShowDesktop", "Spotlight", "NotificationCenter", "ControlCenter", "LockScreen", "ScreenSaver", "DisplaySleep" };
+        { "None", "MissionControl", "Launchpad", "ShowDesktop", "Spotlight", "NotificationCenter", "ControlCenter", "LockScreen", "ScreenSaver", "DisplaySleep" };
 
     public static string Label(string action) => action switch
     {

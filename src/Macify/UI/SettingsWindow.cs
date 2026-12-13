@@ -250,6 +250,7 @@ public sealed class SettingsWindow : Window
             v => v switch { "Reserve" => "Always show (windows stop above it)", "AutoHide" => "Automatically hide and show", _ => "Smart (hide when a window covers it)" },
             s => s.DockMode, (s, v) => s.DockMode = v,
             "Smart lets maximised apps fill the whole screen; push the pointer to the bottom edge to bring the Dock back.");
+        Toggle("Show Launchpad", s => s.DockShowLaunchpad, (s, v) => s.DockShowLaunchpad = v);
         Toggle("Show Downloads", s => s.DockShowRecents, (s, v) => s.DockShowRecents = v);
         Toggle("Show Recycle Bin", s => s.DockShowTrash, (s, v) => s.DockShowTrash = v);
 
@@ -343,6 +344,10 @@ public sealed class SettingsWindow : Window
         Group();
         Toggle("Mac keyboard shortcuts", s => s.MacShortcuts, (s, v) => s.MacShortcuts = v,
             "The left Alt key sits where ⌘ is on a Mac, so it acts as ⌘. Right Alt / AltGr is untouched.");
+        Choice("Windows key opens", new[] { "Launchpad", "Spotlight", "Start" },
+            v => v switch { "Start" => "Start menu (Windows default)", _ => v },
+            s => s.WinKeyAction, (s, v) => s.WinKeyAction = v,
+            "Tapping ⊞ alone opens this instead of Start. ⊞ shortcuts (⊞D, ⊞E, ⊞L, ⊞V, ⊞Shift+S…) still work.");
         Group("Shortcuts");
         foreach (var (k, d) in new[]
         {
