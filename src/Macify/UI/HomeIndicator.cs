@@ -49,24 +49,55 @@ public sealed class HomeIndicator
         root.Children.Add(_pill);
         _win.Content = root;
 
-        root.MouseLeftButtonDown += (_, e) => { _down = true; _start = e.GetPosition(root); _startAt = DateTime.Now; root.CaptureMouse(); e.Handled = true; };
+        // A window that isn't in front can't keep hold of the finger once it leaves the window, so while a finger is
+        // down the (invisible) indicator grows to cover the screen: the whole swipe stays ours.
+        root.MouseLeftButtonDown += (_, e) =>
+        {
+            _down = true; _start = Cursor(); _startAt = DateTime.Now;
+            var (b, _, scale) = Native.PrimaryMonitor();
+            _win.Left = b.Left / scale; _win.Width = b.Width / scale; _win.Top = b.Top / scale; _win.Height = b.Height / scale;
+            root.CaptureMouse(); e.Handled = true;
+        };
         root.MouseMove += (_, e) =>
         {
             if (!_down) return;
-            double dy = e.GetPosition(root).Y - _start.Y;
+            double dy = Cursor().Y - _start.Y;
             _pill.RenderTransform = new TranslateTransform(0, Math.Clamp(dy * 0.25, -14, 0)); // pill follows the finger a little
         };
         root.MouseLeftButtonUp += (_, e) =>
         {
             if (!_down) return;
-            _down = false;
-            root.ReleaseMouseCapture();
-            _pill.RenderTransform = null;
-            var p = e.GetPosition(root);
-            Decide(p.X - _start.X, p.Y - _start.Y, (DateTime.Now - _startAt).TotalMilliseconds);
             e.Handled = true;
+            End(true);
         };
-        root.LostMouseCapture += (_, _) => { if (_down) Log.Info("home bar: lost capture"); _down = false; _pill.RenderTransform = null; };
+        root.LostMouseCapture += (_, _) => { if (_down) End(false); };
+    }
+
+    static Point Cursor()
+    {
+        Native.GetCursorPos(out var p);
+        double scale = Native.PrimaryMonitor().Item3;
+        return new Point(p.X / scale, p.Y / scale);
+    }
+
+    void End(bool act)
+    {
+        _down = false;
+        var p = Cursor();
+        double dx = p.X - _start.X, dy = p.Y - _start.Y, ms = (DateTime.Now - _startAt).TotalMilliseconds;
+        _pill.RenderTransform = null;
+        Mouse.Capture(null);
+        Place();
+        // act after the release has fully settled, so nothing else grabs focus back
+        if (act) _win.Dispatcher.BeginInvoke(() => Decide(dx, dy, ms), DispatcherPriority.Background);
+    }
+
+    void Place()
+    {
+        var (b, _, scale) = Native.PrimaryMonitor();
+        _win.Height = H; _win.Width = W;
+        _win.Left = b.Left / scale + (b.Width / scale - W) / 2;
+        _win.Top = b.Top / scale + b.Height / scale - H;
     }
 
     void SetPill(bool dark)
@@ -121,9 +152,7 @@ public sealed class HomeIndicator
 
     public void Show()
     {
-        var (b, _, scale) = Native.PrimaryMonitor();
-        _win.Left = b.Left / scale + (b.Width / scale - W) / 2;
-        _win.Top = b.Top / scale + b.Height / scale - H;
+        if (!_down) Place();
         if (!_win.IsVisible) _win.Show();
         WinChrome.ToTop(_win);
         UpdateContrast();
