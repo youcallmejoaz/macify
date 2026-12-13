@@ -250,6 +250,8 @@ public sealed class SettingsWindow : Window
             v => v switch { "Reserve" => "Always show (windows stop above it)", "AutoHide" => "Automatically hide and show", _ => "Smart (hide when a window covers it)" },
             s => s.DockMode, (s, v) => s.DockMode = v,
             "Smart lets maximised apps fill the whole screen; push the pointer to the bottom edge to bring the Dock back.");
+        Toggle("Mac-style app icons", s => s.MacIcons, (s, v) => s.MacIcons = v,
+            "Every icon gets the same rounded tile, margin and shadow, like macOS.");
         Toggle("Show Launchpad", s => s.DockShowLaunchpad, (s, v) => s.DockShowLaunchpad = v);
         Toggle("Show Downloads", s => s.DockShowRecents, (s, v) => s.DockShowRecents = v);
         Toggle("Show Recycle Bin", s => s.DockShowTrash, (s, v) => s.DockShowTrash = v);
@@ -328,7 +330,11 @@ public sealed class SettingsWindow : Window
     void MissionControlPage()
     {
         Group();
-        Toggle("Ctrl+↑ opens Mission Control", s => s.MissionControlHotkey, (s, v) => s.MissionControlHotkey = v);
+        Toggle("Ctrl+↑ Mission Control · Ctrl+↓ App Exposé", s => s.MissionControlHotkey, (s, v) => s.MissionControlHotkey = v);
+        Group("Trackpad");
+        Toggle("Mac trackpad gestures", s => s.MacGestures, (s, v) => s.MacGestures = v,
+            "3 or 4 fingers up: Mission Control · down: App Exposé · left/right: switch desktop · 4-finger pinch: Launchpad · 4-finger spread: show desktop. " +
+            "Replaces Windows' 3/4-finger swipes (your settings come back when this is off). If Windows' own swipe still appears, sign out and in once.");
         Group("Hot Corners");
         var acts = HotCorners.Actions;
         Choice("Top-left", acts, HotCorners.Label, s => s.CornerTopLeft, (s, v) => s.CornerTopLeft = v);
@@ -344,8 +350,6 @@ public sealed class SettingsWindow : Window
         Group();
         Toggle("Mac keyboard shortcuts", s => s.MacShortcuts, (s, v) => s.MacShortcuts = v,
             "The left Alt key sits where ⌘ is on a Mac, so it acts as ⌘. Right Alt / AltGr is untouched.");
-        Toggle("Mac app switcher (Alt + Tab)", s => s.AppSwitcher, (s, v) => s.AppSwitcher = v,
-            "One icon per app, most recent first. Hold Alt, tap Tab to move (Shift+Tab or ` to go back), release to switch. Q quits, H hides, Esc cancels.");
         Choice("Windows key opens", new[] { "Launchpad", "Spotlight", "Start" },
             v => v switch { "Start" => "Start menu (Windows default)", _ => v },
             s => s.WinKeyAction, (s, v) => s.WinKeyAction = v,

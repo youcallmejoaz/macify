@@ -285,7 +285,8 @@ public sealed class LaunchpadWindow : Window
         Dispatcher.BeginInvoke(() =>
         {
             if (_closing || img.Source != null) return;
-            img.Source = IconLoader.Get(app.Launch, 128) ?? (app.ExePath != null ? IconLoader.Get(app.ExePath, 128) : null);
+            var raw = IconLoader.Get(app.Launch, 128) ?? (app.ExePath != null ? IconLoader.Get(app.ExePath, 128) : null);
+            img.Source = Settings.Current.MacIcons ? IconStyler.Style(raw, 128) : raw;
         }, index / PerPage == _page ? DispatcherPriority.Background : DispatcherPriority.ApplicationIdle);
         return tile;
     }

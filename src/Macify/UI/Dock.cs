@@ -450,6 +450,7 @@ public sealed class DockBar
                     ? IconLoader.ForApp(t.Pinned.ExePath, t.Pinned.Aumid, t.Pinned.Launch, IconPixels)
                     : IconLoader.ForApp(t.Windows.FirstOrDefault()?.ExePath, t.Windows.FirstOrDefault()?.Aumid, null, IconPixels),
             };
+            if (t.Kind == "app" && S.MacIcons) src = IconStyler.Style(src, IconPixels);
         }
         catch (Exception ex) { Log.Error("dock icon " + t.Name, ex); }
         return src ?? Placeholder(t.Name);
@@ -463,7 +464,7 @@ public sealed class DockBar
         var g = new DrawingGroup();
         g.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 64, 64))));
         var bg = new LinearGradientBrush(Color.FromRgb(0xF4, 0xF4, 0xF6), Color.FromRgb(0xC9, 0xCA, 0xD0), 90);
-        g.Children.Add(new GeometryDrawing(bg, new Pen(new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)), 0.6), new RectangleGeometry(new Rect(4, 4, 56, 56), 13, 13)));
+        g.Children.Add(new GeometryDrawing(bg, new Pen(new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)), 0.6), IconStyler.Squircle(new Rect(5.12, 4.4, 53.76, 53.76))));
         var colors = new[] { 0xFF5F57, 0xFEBC2E, 0x28C840, 0x0A84FF, 0xBF5AF2, 0xFF375F, 0x64D2FF, 0xFF9F0A, 0x30D158 };
         for (int i = 0; i < 9; i++)
         {
@@ -481,7 +482,7 @@ public sealed class DockBar
         string letter = string.IsNullOrWhiteSpace(name) ? "?" : name.Trim()[..1].ToUpperInvariant();
         var g = new DrawingGroup();
         var bg = new LinearGradientBrush(Color.FromRgb(0x8E, 0x8E, 0x93), Color.FromRgb(0x63, 0x63, 0x66), 90);
-        g.Children.Add(new GeometryDrawing(bg, null, new RectangleGeometry(new Rect(4, 4, 56, 56), 13, 13)));
+        g.Children.Add(new GeometryDrawing(bg, null, IconStyler.Squircle(new Rect(5.12, 4.4, 53.76, 53.76))));
         var text = new FormattedText(letter, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 30, Brushes.White, 1.0);
         g.Children.Add(new GeometryDrawing(Brushes.White, null, text.BuildGeometry(new Point(32 - text.Width / 2, 32 - text.Height / 2))));

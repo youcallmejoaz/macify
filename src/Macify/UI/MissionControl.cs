@@ -72,7 +72,8 @@ public sealed class MissionControlWindow : Window
         w.ShowAll();
     }
 
-    internal void ShowAll()
+    /// <summary>Show every window, or (App Exposé) only the windows of one app.</summary>
+    internal void ShowAll(string? onlyApp = null)
     {
         var (b, _, scale) = Native.PrimaryMonitor();
         _scale = scale;
@@ -92,7 +93,7 @@ public sealed class MissionControlWindow : Window
         }
         catch { }
 
-        var windows = WindowTracker.GetAppWindows().Where(w => !w.Minimized).ToList();
+        var windows = WindowTracker.GetAppWindows().Where(w => !w.Minimized && (onlyApp == null || w.GroupKey == onlyApp)).ToList();
         Show();
         Activate();
         WindowTracker.Activate(new WindowInteropHelper(this).Handle);
@@ -217,6 +218,8 @@ public sealed class MissionControlWindow : Window
     }
 
     Item? _chosen;
+
+    internal void CloseAnimated() => Dismiss(null);
 
     void Dismiss(Item? chosen)
     {

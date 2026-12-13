@@ -68,8 +68,12 @@ public sealed class Settings
     // Keyboard
     public bool MacShortcuts { get; set; } = true;
     public string WinKeyAction { get; set; } = "Launchpad"; // Launchpad | Spotlight | Start
-    public bool AppSwitcher { get; set; } = true;
     public bool DockShowLaunchpad { get; set; } = true;
+    public bool MacGestures { get; set; } = true;
+    public bool MacIcons { get; set; } = true;
+    public int GestureBackup3 { get; set; } = -1;
+    public int GestureBackup4 { get; set; } = -1;
+    public bool GestureBackupSaved { get; set; }
 
     // Wallpaper / cursors / sounds
     public bool DynamicWallpaper { get; set; } = false;

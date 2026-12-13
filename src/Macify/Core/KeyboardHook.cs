@@ -22,9 +22,7 @@ public sealed class KeyboardHook : IDisposable
     /// <summary>"Launchpad", "Spotlight" or "Start" (leave Windows alone).</summary>
     public string WinKeyAction { get; set; } = "Launchpad";
     bool _winDown, _winCombo;
-    /// <summary>Alt+Tab shows the Mac-style app switcher instead of the Windows one.</summary>
-    public bool AppSwitcher { get; set; } = true;
-    bool _switching, _realAltDown;
+
     const ushort VK_RWIN = 0x5C;
 
     /// <summary>Raised on the hook thread; marshal to UI yourself.</summary>
@@ -80,22 +78,6 @@ public sealed class KeyboardHook : IDisposable
         return Native.CallNextHookEx(_hook, code, wParam, lParam);
     }
 
-    /// <summary>Keys while the app switcher is up (Alt held). Always swallowed.</summary>
-    bool SwitcherKey(uint vk)
-    {
-        _swallowedKeys.Add(vk);
-        switch (vk)
-        {
-            case VK_TAB: _switching = true; Command?.Invoke(_shiftDown ? "SwitchPrev" : "SwitchNext"); break;
-            case VK_RIGHT: Command?.Invoke("SwitchNext"); break;
-            case VK_LEFT: case VK_OEM_3: Command?.Invoke("SwitchPrev"); break;
-            case VK_ESCAPE: _switching = false; Command?.Invoke("SwitchCancel"); break;
-            case 0x51: Command?.Invoke("SwitchQuit"); break;  // Q
-            case 0x48: Command?.Invoke("SwitchHide"); break;  // H
-        }
-        return true;
-    }
-
     /// <summary>Returns true to swallow the key.</summary>
     bool Handle(uint vk, bool down)
     {
@@ -124,32 +106,14 @@ public sealed class KeyboardHook : IDisposable
         if (vk is VK_LCONTROL or VK_RCONTROL) _ctrlDown = down;
         if (vk is VK_LSHIFT or VK_RSHIFT) _shiftDown = down;
 
-        // Ctrl+Up → Mission Control (same as macOS)
-        if (MissionControlHotkey && vk == VK_UP && _ctrlDown && !_lAltDown)
+        // Ctrl+Up → Mission Control, Ctrl+Down → App Exposé (same as macOS)
+        if (MissionControlHotkey && vk is VK_UP or VK_DOWN && _ctrlDown && !_lAltDown && !_shiftDown)
         {
-            if (down) Command?.Invoke("MissionControl");
+            if (down) Command?.Invoke(vk == VK_UP ? "MissionControl" : "AppExpose");
             return true;
         }
 
-        if (!MacShortcuts)
-        {
-            // Alt is a normal Alt here; only Alt+Tab is taken over
-            if (!down && _swallowedKeys.Remove(vk)) return true;
-            if (!AppSwitcher) return false;
-            if (vk == VK_LMENU)
-            {
-                if (down) { _realAltDown = true; return false; }
-                _realAltDown = false;
-                if (!_switching) return false;
-                _switching = false;
-                Command?.Invoke("SwitchCommit");
-                // mask key first so the app doesn't treat the Alt release as "open the menu bar"
-                Native.Send(Native.Key(VK_MASK, false), Native.Key(VK_MASK, true), Native.Key(VK_MENU, true));
-                return true;
-            }
-            if (_realAltDown && down && (vk == VK_TAB || _switching)) return SwitcherKey(vk);
-            return false;
-        }
+        if (!MacShortcuts) return false;
 
         // swallow key-ups of keys we already turned into something else
         if (!down && _swallowedKeys.Remove(vk)) return true;
@@ -163,7 +127,6 @@ public sealed class KeyboardHook : IDisposable
                 return true; // hold back until we know what it's combined with
             }
             _lAltDown = false;
-            if (_switching) { _switching = false; Command?.Invoke("SwitchCommit"); return true; }
             if (_altPassedThrough) { Native.Send(Native.Key(VK_MENU, true)); return true; }
             if (!_altUsed) Native.Send(Native.Key(VK_MENU, false), Native.Key(VK_MENU, true)); // plain tap: keep Windows behaviour
             return true;
@@ -174,9 +137,6 @@ public sealed class KeyboardHook : IDisposable
 
         // other modifiers pressed while ⌘ is held (⌘⇧Z, ⌘⌃F…) just pass through; Alt stays held back
         if (vk is VK_LSHIFT or VK_RSHIFT or VK_LCONTROL or VK_RCONTROL or VK_LWIN or 0x5C) return false;
-
-        // ⌘Tab: Mac app switcher
-        if (AppSwitcher && (vk == VK_TAB || _switching)) { _altUsed = true; return SwitcherKey(vk); }
 
         // keys that must keep real Alt behaviour: Alt+Tab, Alt+F4, Alt+Esc, Alt+Enter, F-keys
         bool passthrough = vk is VK_TAB or VK_ESCAPE or VK_RETURN or (>= 0x70 and <= 0x87) or VK_RMENU;

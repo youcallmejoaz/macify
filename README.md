@@ -62,15 +62,25 @@ Tap the Windows key (or Ctrl+Esc) and Launchpad opens instead of the Start menu:
 
 Everything else Start did is already covered: power, lock and log out are in the Apple menu, along with **Recent Items**; search is Spotlight; settings is *System Settings…*.
 
-## App switcher (Alt + Tab, like ⌘Tab)
-
-One icon per app (not per window), most recently used first, the name under the selected app.
-Hold Alt, tap Tab to move (Shift+Tab, ← or ` to go back), release Alt to switch. Q quits the selected app, H hides it, Esc cancels, or click an icon.
-A quick tap switches straight to the previous app without drawing anything. Turn it off in Settings › Keyboard to get the Windows switcher back.
-
 ## Animations
 
 - Dock icons bounce until the app's window appears (also when launched from Launchpad or Spotlight).
 - Dock icons grow in when an app opens and shrink away when it quits.
 - Launchpad zooms and fades, Spotlight and panels fade in.
 - Windows' own open/minimise animations are kept: Windows draws them and other apps can't replace them (a fake "genie" would need live window captures, which costs real performance).
+
+## Trackpad gestures (Precision Touchpad)
+
+| Gesture | Action |
+|---|---|
+| 3 or 4 fingers up | Mission Control |
+| 3 or 4 fingers down | App Exposé (the front app's windows) |
+| 3 or 4 fingers left / right | Next / previous desktop |
+| 4-finger pinch | Launchpad |
+| 4-finger spread | Show desktop (closes Launchpad if it's open) |
+
+Macify switches Windows' own 3/4-finger swipes off (backing up your settings) and reads the touchpad itself through Raw Input. That only costs anything while fingers are on the pad. Your Windows gesture settings come back when you turn this off (Settings › Mission Control) or quit Macify. If Windows' own swipe still shows the first time, sign out and back in once. If your touchpad's data can't be read, Macify gives the gestures straight back to Windows. Keyboard: Ctrl+↑ Mission Control, Ctrl+↓ App Exposé.
+
+## Mac-style icons
+
+Dock and Launchpad icons get the macOS squircle tile, margin and soft shadow. Square icons are clipped to the shape; free-form icons sit on a light plate, as macOS does. Each icon is drawn once and cached. Toggle: Settings › Dock › Mac-style app icons.

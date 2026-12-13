@@ -21,7 +21,7 @@ public sealed class Shell
     public NotificationService Notifications { get; } = new();
     readonly KeyboardHook _keys = new();
     readonly HotCorners _corners = new();
-    readonly AppSwitcher _switcher = new();
+    readonly TouchpadGestures _gestures = new();
     readonly DispatcherTimer _watch;
     HwndSource? _hotkeyWindow, _broadcastWindow;
     uint _taskbarCreatedMsg;
@@ -59,6 +59,7 @@ public sealed class Shell
         _keys.Command += cmd => Application.Current.Dispatcher.BeginInvoke(() => OnKeyCommand(cmd));
         _keys.Start();
         _corners.Triggered += RunAction;
+        _gestures.Gesture += RunGesture;
 
         _winEventProc = OnWinEvent;
         const uint flags = Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS;
@@ -111,13 +112,15 @@ public sealed class Shell
             _keys.MacShortcuts = s.MacShortcuts;
             _keys.MissionControlHotkey = s.MissionControlHotkey;
             _keys.WinKeyAction = s.WinKeyAction;
-            _keys.AppSwitcher = s.AppSwitcher;
             UpdateSpotlightHotkey();
 
             if (s.MacNotifications) { if (!Notifications.Running) _ = Notifications.Start(); }
             else if (Notifications.Running || s.BannerBackup.Count > 0) Notifications.Stop();
 
             _corners.Update();
+
+            if (s.MacGestures && _broadcastWindow != null) _gestures.Start(_broadcastWindow);
+            else _gestures.Stop();
 
             string sig = $"{s.CustomCursors}|{s.CursorFolder}|{s.CustomSounds}|{s.SoundFolder}|{s.DynamicWallpaper}|{s.WallpaperFolder}|{s.Appearance}|{s.LightTime}|{s.DarkTime}";
             if (sig != _personalizeSignature) { _personalizeSignature = sig; Personalize.Apply(); }
@@ -227,12 +230,7 @@ public sealed class Shell
             case "Spotlight": if (Settings.Current.SpotlightEnabled) ToggleSpotlight(); break;
             case "MissionControl": ShowMissionControl(); break;
             case "Launchpad": ToggleLaunchpad(); break;
-            case "SwitchNext": _switcher.Next(); break;
-            case "SwitchPrev": _switcher.Prev(); break;
-            case "SwitchCommit": _switcher.Commit(); break;
-            case "SwitchCancel": _switcher.Cancel(); break;
-            case "SwitchQuit": _switcher.QuitSelected(); break;
-            case "SwitchHide": _switcher.HideSelected(); break;
+            case "AppExpose": ShowAppExpose(); break;
             case "Minimize":
                 var fg = Native.GetForegroundWindow();
                 if (WindowTracker.IsAppWindow(fg)) WindowTracker.Minimize(fg);
@@ -271,6 +269,22 @@ public sealed class Shell
     /// <summary>Something launched an app (Launchpad, Spotlight): bounce its Dock icon like macOS.</summary>
     public void NotifyLaunch(CatalogApp app) => _dock?.BounceFor(app.Launch, app.ExePath, app.IsStore ? app.Id : null);
 
+    void RunGesture(string g)
+    {
+        switch (g)
+        {
+            case "MissionControl": ShowMissionControl(); break;
+            case "AppExpose": ShowAppExpose(); break;
+            case "DesktopRight": _mc?.CloseAnimated(); Native.Chord(0x11, 0x5B, 0x27); break; // Ctrl+Win+→
+            case "DesktopLeft": _mc?.CloseAnimated(); Native.Chord(0x11, 0x5B, 0x25); break;  // Ctrl+Win+←
+            case "Launchpad": _mc?.CloseAnimated(); ToggleLaunchpad(); break;
+            case "ShowDesktop":
+                if (LaunchpadWindow.Current != null) LaunchpadWindow.Current.Dismiss(); // spread closes Launchpad, like macOS
+                else Native.Chord(0x5B, 0x44); // Win+D
+                break;
+        }
+    }
+
     public void ToggleLaunchpad()
     {
         if (_mc != null) return;
@@ -283,13 +297,23 @@ public sealed class Shell
     public void ToggleNotificationCenter() { _nc ??= new NotificationCenterWindow(Notifications); _nc.Toggle(); }
 
     MissionControlWindow? _mc;
-    public void ShowMissionControl()
+    public void ShowMissionControl() => OpenMissionControl(null);
+
+    /// <summary>App Exposé: Mission Control for just the front app's windows.</summary>
+    public void ShowAppExpose()
     {
-        if (_mc != null) return;
+        var front = WindowTracker.Describe(WindowTracker.LastExternalForeground);
+        OpenMissionControl(front?.GroupKey ?? "");
+    }
+
+    void OpenMissionControl(string? onlyApp)
+    {
+        if (_mc != null) { _mc.CloseAnimated(); return; } // same gesture again closes it
+        if (LaunchpadWindow.Current != null) LaunchpadWindow.Current.Dismiss();
         _cc?.HidePanel(); _nc?.HidePanel();
         _mc = new MissionControlWindow();
         _mc.Closed += (_, _) => _mc = null;
-        _mc.ShowAll();
+        _mc.ShowAll(onlyApp);
     }
 
     public void OpenSettings() => SettingsWindow.Open(this);
@@ -322,6 +346,7 @@ public sealed class Shell
         Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         try { _broadcastWindow?.Dispose(); } catch { }
         RestoreSystem();
+        try { _gestures.Stop(); } catch { } // gives Windows its own trackpad gestures back
         try { _dock?.Close(); } catch { }
         try { _menuBar?.Close(); } catch { }
         Log.Info("Macify quit");
