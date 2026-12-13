@@ -18,7 +18,7 @@ public static class Taskbar
     {
         if (_hidden) return;
         IntPtr tray = Tray;
-        if (tray == IntPtr.Zero) return;
+        if (tray == IntPtr.Zero) { RetryUntilTaskbarExists(); return; } // at boot Macify can start before the taskbar
         var s = Settings.Current;
         var abd = Abd(tray);
         int state = Native.SHAppBarMessage(Native.ABM_GETSTATE, ref abd).ToInt32();
@@ -34,9 +34,30 @@ public static class Taskbar
         _timer.Start();
     }
 
+    static DispatcherTimer? _retry;
+    static void RetryUntilTaskbarExists()
+    {
+        if (_retry != null) return;
+        int tries = 0;
+        _retry = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) =>
+        {
+            if (Tray != IntPtr.Zero || ++tries > 90) { _retry!.Stop(); _retry = null; if (Tray != IntPtr.Zero && Settings.Current.HideTaskbar) Hide(); }
+        }, Dispatcher.CurrentDispatcher);
+        _retry.Start();
+    }
+
+    /// <summary>Explorer restarted and drew a fresh taskbar: hide it again.</summary>
+    public static void OnExplorerRestarted()
+    {
+        if (!_hidden) return;
+        _hidden = false;
+        Hide();
+    }
+
     public static void Restore()
     {
         _timer?.Stop();
+        _retry?.Stop(); _retry = null;
         IntPtr tray = Tray;
         if (tray == IntPtr.Zero) return;
         SetVisible(true);

@@ -71,6 +71,7 @@ public sealed class Settings
     // Wallpaper / cursors / sounds
     public bool DynamicWallpaper { get; set; } = false;
     public string? WallpaperFolder { get; set; }
+    public bool ProtectWallpaper { get; set; } = true;
     public bool CustomCursors { get; set; } = false;
     public string? CursorFolder { get; set; }
     public Dictionary<string, string> CursorBackup { get; set; } = new();

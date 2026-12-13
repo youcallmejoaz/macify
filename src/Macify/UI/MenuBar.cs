@@ -147,7 +147,22 @@ public sealed class MenuBar
     }
 
     /// <summary>Settings changed (clock format etc.).</summary>
-    public void Reload() { if (_win.IsVisible) { _lastStatus = ""; UpdateClock(); UpdateStatus(); ScheduleClock(); } }
+    public void Reload()
+    {
+        if (!_win.IsVisible) return;
+        var (b, _, scale) = Native.PrimaryMonitor();
+        _win.Left = b.Left / scale; _win.Top = b.Top / scale; _win.Width = b.Width / scale;
+        _appBar.Register((int)Math.Ceiling(HeightDip * scale));
+        _lastStatus = ""; UpdateClock(); UpdateStatus(); ScheduleClock();
+    }
+
+    /// <summary>Explorer restarted: reserve the top strip again and stay on top.</summary>
+    public void Reattach()
+    {
+        if (!_win.IsVisible) return;
+        _appBar.Reattach();
+        WinChrome.ToTop(_win);
+    }
 
     string _lastClock = "", _lastStatus = "";
 

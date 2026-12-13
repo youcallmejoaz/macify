@@ -43,3 +43,11 @@ GitHub Actions also builds it on every push (see `.github/workflows/build.yml`).
 ## Performance
 
 Built to run at login: event-driven (no busy polling), the app catalog loads about 8 s after start at idle priority, there's no real blur on large windows, and the exe is ReadyToRun-compiled and uncompressed for a fast cold start. Expect roughly 0% CPU when idle.
+
+## Always on
+
+- The first time you run `Macify.exe` (from anywhere, even inside the zip) it installs itself to `%LocalAppData%\Programs\Macify`, adds a Start menu entry, and registers itself to start at login. Running a newer download later updates that copy.
+- If Macify crashes it restarts itself (it stops trying after 3 crashes in 10 minutes and writes the reason to `%AppData%\Macify\macify.log`).
+- When Explorer restarts or the PC wakes from sleep, Macify hides the taskbar again, re-reserves its space and checks the wallpaper.
+- **Protect my wallpaper** (on by default) keeps a copy of your picture wallpaper and puts it back if the desktop turns blank.
+- To stop it starting with Windows, turn off *Open Macify at login* in Settings › General.

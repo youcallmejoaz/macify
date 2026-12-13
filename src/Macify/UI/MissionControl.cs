@@ -44,7 +44,8 @@ public sealed class MissionControlWindow : Window
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         Topmost = true;
-        Background = Brushes.Black;
+        // shown if no wallpaper image can be read (solid colour, Spotlight): a soft gradient, never a black void
+        Background = new LinearGradientBrush(Color.FromRgb(0x3A, 0x4A, 0x6B), Color.FromRgb(0x1C, 0x1F, 0x2B), 90);
         var grid = new Grid();
         _wallpaper = new Image { Stretch = Stretch.UniformToFill, Effect = new BlurEffect { Radius = 40, KernelType = KernelType.Gaussian } };
         grid.Children.Add(_wallpaper);
@@ -79,7 +80,10 @@ public sealed class MissionControlWindow : Window
         try
         {
             string? wp = Personalize.CurrentWallpaper();
-            if (!string.IsNullOrEmpty(wp) && File.Exists(wp))
+            if (string.IsNullOrEmpty(wp) || !File.Exists(wp))
+                wp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Themes\TranscodedWallpaper");
+            if (!File.Exists(wp)) wp = Path.Combine(Settings.Dir, "wallpaper-backup");
+            if (File.Exists(wp))
             {
                 var bi = new BitmapImage();
                 bi.BeginInit(); bi.UriSource = new Uri(wp); bi.DecodePixelWidth = 1280; bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit();

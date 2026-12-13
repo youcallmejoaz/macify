@@ -40,6 +40,15 @@ public sealed class AppBar : IDisposable
         SetPos();
     }
 
+    /// <summary>Explorer restarted and forgot every app bar: register again from scratch.</summary>
+    public void Reattach()
+    {
+        if (!_registered) return;
+        HwndSource.FromHwnd(_hwnd)?.RemoveHook(WndProc);
+        _registered = false;
+        Register(_thicknessPx);
+    }
+
     public void Unregister()
     {
         if (!_registered) return;

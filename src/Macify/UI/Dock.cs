@@ -160,6 +160,15 @@ public sealed class DockBar
         _refreshDebounce.Start();
     }
 
+    /// <summary>Explorer restarted: reserve space again if needed and stay on top.</summary>
+    public void Reattach()
+    {
+        if (!_win.IsVisible) return;
+        _appBar?.Reattach();
+        if (!_suppressed) WinChrome.ToTop(_win);
+        RequestRefresh();
+    }
+
     public void SetSuppressed(bool suppressed)
     {
         if (_suppressed == suppressed) return;

@@ -22,7 +22,9 @@ public sealed class Shell
     readonly KeyboardHook _keys = new();
     readonly HotCorners _corners = new();
     readonly DispatcherTimer _watch;
-    HwndSource? _hotkeyWindow;
+    HwndSource? _hotkeyWindow, _broadcastWindow;
+    uint _taskbarCreatedMsg;
+    DispatcherTimer? _recoverTimer;
     bool _spotlightHotkeyRegistered;
     Native.WinEventProc? _winEventProc;
     IntPtr _winEventHook, _winEventHook2, _winEventHook3;
@@ -47,6 +49,11 @@ public sealed class Shell
         // message-only window for RegisterHotKey
         _hotkeyWindow = new HwndSource(new HwndSourceParameters("MacifyHotkeys") { ParentWindow = new IntPtr(-3), Width = 0, Height = 0 });
         _hotkeyWindow.AddHook(HotkeyProc);
+        // hidden top-level window: message-only windows don't get broadcasts like "TaskbarCreated" (Explorer restarted)
+        _taskbarCreatedMsg = Native.RegisterWindowMessage("TaskbarCreated");
+        _broadcastWindow = new HwndSource(new HwndSourceParameters("MacifyBroadcast") { WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = 0x80, Width = 0, Height = 0 });
+        _broadcastWindow.AddHook(BroadcastProc);
+        Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
         _keys.Command += cmd => Application.Current.Dispatcher.BeginInvoke(() => OnKeyCommand(cmd));
         _keys.Start();
@@ -66,7 +73,7 @@ public sealed class Shell
 
         Settings.Changed += Apply;
         Apply();
-        Personalize.Start();
+        Personalize.Start(); // also runs the wallpaper guard
         _watch.Start();
         OnForeground(Native.GetForegroundWindow());
         Log.Info("Macify started");
@@ -143,6 +150,44 @@ public sealed class Shell
         if (ev != Native.EVENT_OBJECT_DESTROY && Native.GetAncestor(hwnd, 2 /*GA_ROOT*/) != hwnd) return;
         if (ev == Native.EVENT_OBJECT_SHOW && Settings.Current.HideTaskbar && Native.GetClass(hwnd) == "Shell_TrayWnd") Taskbar.Enforce();
         _dock?.RequestRefresh();
+    }
+
+    IntPtr BroadcastProc(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
+    {
+        if (_taskbarCreatedMsg != 0 && (uint)msg == _taskbarCreatedMsg) ScheduleRecover("Explorer restarted");
+        return IntPtr.Zero;
+    }
+
+    void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == Microsoft.Win32.PowerModes.Resume) Application.Current?.Dispatcher.BeginInvoke(() => ScheduleRecover("resumed"));
+    }
+
+    /// <summary>After Explorer restarts or the PC wakes: hide the taskbar again, re-reserve screen space,
+    /// get back on top and make sure the wallpaper is still there. Runs once things settle.</summary>
+    void ScheduleRecover(string why)
+    {
+        if (_quitting) return;
+        _recoverTimer ??= new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
+        _recoverTimer.Stop();
+        _recoverTimer.Tick -= RecoverTick;
+        _recoverTimer.Tick += RecoverTick;
+        _recoverTimer.Start();
+        Log.Info("recovering: " + why);
+    }
+
+    void RecoverTick(object? sender, EventArgs e)
+    {
+        _recoverTimer!.Stop();
+        try
+        {
+            Native.InvalidateMonitors();
+            if (Settings.Current.HideTaskbar) Taskbar.OnExplorerRestarted();
+            _menuBar?.Reattach();
+            _dock?.Reattach();
+            WallpaperGuard.Check();
+        }
+        catch (Exception ex) { Log.Error("recover", ex); }
     }
 
     void OnDisplayChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(() =>
@@ -253,6 +298,8 @@ public sealed class Shell
         _keys.Dispose();
         foreach (var h in new[] { _winEventHook, _winEventHook2, _winEventHook3 }) if (h != IntPtr.Zero) Native.UnhookWinEvent(h);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+        Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        try { _broadcastWindow?.Dispose(); } catch { }
         RestoreSystem();
         try { _dock?.Close(); } catch { }
         try { _menuBar?.Close(); } catch { }

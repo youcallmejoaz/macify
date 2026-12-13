@@ -53,6 +53,7 @@ public static class Personalize
                 break;
         }
         // wallpaper
+        if (!s.DynamicWallpaper) WallpaperGuard.Check();
         if (s.DynamicWallpaper && Directory.Exists(s.WallpaperFolder))
         {
             string? pick = PickWallpaper(s.WallpaperFolder!, DateTime.Now);
@@ -218,17 +219,6 @@ public static class Personalize
     }
 
     // ------------------------------------------------------------------ start at login
-    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-    public static void SetStartAtLogin(bool on)
-    {
-        try
-        {
-            using var k = Registry.CurrentUser.OpenSubKey(RunKey, true);
-            if (k == null) return;
-            if (on) k.SetValue("Macify", $"\"{Environment.ProcessPath}\"");
-            else if (k.GetValue("Macify") != null) k.DeleteValue("Macify");
-        }
-        catch (Exception ex) { Log.Error("startup", ex); }
-    }
+    public static void SetStartAtLogin(bool on) => Installer.SetStartAtLogin(on);
 }

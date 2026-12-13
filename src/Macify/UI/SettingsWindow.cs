@@ -211,6 +211,7 @@ public sealed class SettingsWindow : Window
     {
         Group();
         Toggle("Open Macify at login", s => s.StartAtLogin, (s, v) => s.StartAtLogin = v);
+        Note("Macify lives in " + Installer.InstallDir + " and starts with Windows. If it ever crashes, it restarts itself.");
         Toggle("Hide the Windows taskbar", s => s.HideTaskbar, (s, v) => s.HideTaskbar = v,
             "The Dock and menu bar replace it. Tray icons (OneDrive, Discord…) aren't reachable while it's hidden; press Win+B then Enter, or turn this off.");
         Group("Restore");
@@ -367,6 +368,9 @@ public sealed class SettingsWindow : Window
         Group();
         Toggle("Change wallpaper with the time of day", s => s.DynamicWallpaper, (s, v) => s.DynamicWallpaper = v);
         FolderRow("Wallpaper folder", s => s.WallpaperFolder, (s, v) => s.WallpaperFolder = v);
+        Group();
+        Toggle("Protect my wallpaper", s => s.ProtectWallpaper, (s, v) => s.ProtectWallpaper = v);
+        Note("Macify keeps a copy of your picture wallpaper and puts it back if the desktop ever turns blank (for example after Explorer restarts). Solid colour, slideshow and Spotlight are left alone.");
         Note("Name images with the hour they should appear, e.g. “06 dawn.jpg”, “12 day.jpg”, “18 dusk.jpg”, “21 night.jpg”. Without hour prefixes the images split the day evenly in name order.");
         Row("Apply now", Ui.MacButton("Apply", () => Personalize.Apply()));
     }
