@@ -98,7 +98,32 @@ public static class Ui
         menu.Placement = mode;
         menu.HorizontalOffset = hOffset;
         menu.VerticalOffset = vOffset;
+
+        // The bar and the Dock never take focus, so on their own a menu gets no keys (Esc, arrows) and isn't told about
+        // clicks elsewhere: it would stay stuck open. Like macOS, the menu's window takes focus while the menu is open,
+        // then hands it back to the app that had it.
+        var owner = Window.GetWindow(target);
+        IntPtr h = owner == null ? IntPtr.Zero : new System.Windows.Interop.WindowInteropHelper(owner).Handle;
+        if (h != IntPtr.Zero)
+        {
+            IntPtr before = Native.GetForegroundWindow();
+            Native.RemoveExStyle(h, Native.WS_EX_NOACTIVATE);
+            Macify.Core.WindowTracker.Activate(h);
+            void Closed(object? sender, RoutedEventArgs e)
+            {
+                menu.Closed -= Closed;
+                Native.AddExStyle(h, Native.WS_EX_NOACTIVATE);
+                // after the chosen command has run: if nothing else took focus, give it back
+                menu.Dispatcher.BeginInvoke(() =>
+                {
+                    if (Native.GetForegroundWindow() == h && before != IntPtr.Zero && before != h && Native.IsWindowVisible(before))
+                        Macify.Core.WindowTracker.Activate(before);
+                }, System.Windows.Threading.DispatcherPriority.Background);
+            }
+            menu.Closed += Closed;
+        }
         menu.IsOpen = true;
+        menu.Focus();
     }
 
     /// <summary>The Windows logo drawn as four squares (fallback when the SF Pro Apple glyph isn't available).</summary>
