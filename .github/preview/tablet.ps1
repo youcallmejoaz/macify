@@ -16,11 +16,12 @@ function Shot($name) {
   $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size)
   $bmp.Save("$out/$name.png"); $g.Dispose(); $bmp.Dispose()
 }
-function Drag($x1, $y1, $x2, $y2, $ms) {
+function Drag($x1, $y1, $x2, $y2, $ms, $hold = 0) {
   [U]::SetCursorPos($x1, $y1); Start-Sleep -Milliseconds 80
   [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero)
   $n = 12; for ($i = 1; $i -le $n; $i++) {
     [U]::SetCursorPos([int]($x1 + ($x2 - $x1) * $i / $n), [int]($y1 + ($y2 - $y1) * $i / $n)); Start-Sleep -Milliseconds ([int]($ms / $n)) }
+  if ($hold -gt 0) { Start-Sleep -Milliseconds $hold }
   [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
 }
 function Tap($x, $y) { [U]::SetCursorPos($x, $y); [U]::mouse_event(2,0,0,0,[IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(4,0,0,0,[IntPtr]::Zero) }
@@ -36,11 +37,11 @@ Drag $cx ($h - 10) $cx ($h - 300) 150; Start-Sleep 1; Shot "03-flick-home"
 Drag ($cx + 300) ($h / 2) ($cx - 300) ($h / 2) 250; Shot "04-home-page-swipe"
 Drag ($cx - 300) ($h / 2) ($cx + 300) ($h / 2) 250; Shot "05-home-page-back"
 Start-Process notepad; Start-Sleep 4
-Drag $cx ($h - 10) $cx ($h - 80) 400; Shot "06-short-swipe-dock"
+Drag $cx ($h - 10) $cx ($h - 80) 300 400; Shot "06-short-swipe-dock"
 Start-Sleep 6; Shot "07-dock-gone"
 Drag $cx ($h - 10) $cx ($h - 300) 150; Start-Sleep 1; Shot "08-flick-home-after-dock"
 Start-Process cmd; Start-Sleep 3; Start-Process notepad; Start-Sleep 3
-Drag $cx ($h - 10) $cx ($h - 260) 900; Start-Sleep 1; Shot "09-swipe-hold-mission-control"
+Drag $cx ($h - 10) $cx ($h - 260) 500 500; Start-Sleep 1; Shot "09-swipe-hold-mission-control"
 Drag 270 360 270 120 200; Start-Sleep 1; Shot "09b-card-swiped-away"
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 Drag ($cx - 30) ($h - 10) ($cx + 200) ($h - 10) 200; Shot "10-swipe-switch-app"
