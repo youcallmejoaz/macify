@@ -42,7 +42,7 @@ Start-Sleep 6; Shot "07-dock-gone"
 Drag $cx ($h - 10) $cx ($h - 300) 150; Start-Sleep 1; Shot "08-flick-home-after-dock"
 Start-Process cmd; Start-Sleep 3; Start-Process notepad; Start-Sleep 3
 Drag $cx ($h - 10) $cx ($h - 260) 500 500; Start-Sleep 1; Shot "09-swipe-hold-mission-control"
-Drag 200 200 200 30 200; Start-Sleep 1; Shot "09b-card-swiped-away"
+Drag 270 360 270 40 200; Start-Sleep 1; Shot "09b-card-swiped-away"
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 Drag ($cx - 30) ($h - 10) ($cx + 200) ($h - 10) 200; Shot "10-swipe-switch-app"
 Tap ($b.Width - 60) 12; Shot "11-status-right-tap"
