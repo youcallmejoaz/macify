@@ -22,7 +22,7 @@ namespace Macify.UI;
 /// </summary>
 public sealed class DockBar
 {
-    const double PadX = 6, PadTop = 5, DotArea = 9, Gap = 5, Spacing = 5, SepWidth = 13, LabelRoom = 40, Radius = 17;
+    const double PadX = 6, PadTop = 5, DotArea = 9, Spacing = 5, SepWidth = 13, LabelRoom = 40, Radius = 17;
     const string TrashId = "::{645FF040-5081-101B-9F08-00AA002F954E}";
 
     readonly Window _win;
@@ -54,6 +54,7 @@ public sealed class DockBar
     // tablet mode: big iPad-style icons, no magnification, hides over apps and peeks on a home-bar swipe
     bool _tablet;
     DateTime _peekUntil = DateTime.MinValue;
+    double Gap => _tablet ? 24 : 5; // tablet: sit above the home bar, never on it
     double Base => _tablet ? Math.Max(S.DockIconSize, 64) : S.DockIconSize;
     double Mag => _tablet ? 1.0 : S.DockMagnify ? S.DockMagnification : 1.0;
     double BgHeight => PadTop + Base + DotArea;
@@ -226,6 +227,8 @@ public sealed class DockBar
         if (_suppressed || _dragging || _menuOpen) return;
         if (DateTime.Now < _peekUntil) { SetHidden(false); return; }
         bool pointerOver = PointerOverDock(out bool atEdge);
+        // a finger leaves the pointer parked where it last touched: in tablet mode only a press counts as "over"
+        if (_tablet && (Native.GetAsyncKeyState(0x01) & 0x8000) == 0) { pointerOver = false; atEdge = false; }
         bool wantHidden = Mode == "AutoHide" || FrontWindowOverlaps();
         if (!wantHidden) { _leftAt = DateTime.MaxValue; SetHidden(false); return; }
         if (_hidden)

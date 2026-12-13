@@ -29,17 +29,20 @@ $dir = "$env:APPDATA\Macify"; New-Item -ItemType Directory -Force $dir | Out-Nul
 '{"TabletUI":"On","StartAtLogin":false}' | Set-Content "$dir\settings.json"
 Shot "00-before"
 Start-Process dist\Macify.exe -ArgumentList '--portable','--startup'
-Start-Sleep 20; Shot "01-home"
+Start-Sleep 20; Shot "01-start"
 $cx = [int]($b.Width / 2); $h = $b.Height
-Drag ($cx + 300) ($h / 2) ($cx - 300) ($h / 2) 250; Shot "02-home-page-swipe"
-Start-Process notepad; Start-Sleep 4; Shot "03-app-open"
-Drag $cx ($h - 8) $cx ($h - 80) 400; Shot "04-short-swipe-dock"
-Start-Sleep 5
-Drag $cx ($h - 8) $cx ($h - 300) 150; Shot "05-flick-home"
-Start-Process mspaint; Start-Sleep 4
-Start-Process notepad; Start-Sleep 3; Shot "06-two-apps"
-Drag $cx ($h - 8) $cx ($h - 260) 900; Start-Sleep 1; Shot "07-swipe-hold-mission-control"
-[System.Windows.Forms.SendKeys]::SendWait("{ESC}")
-Tap ($b.Width - 60) 12; Shot "08-status-right-tap"
-Tap ($b.Width - 60) 12; Tap 60 12; Shot "09-status-left-tap"
+Start-Process notepad; Start-Sleep 4; Shot "02-app-open"
+Drag $cx ($h - 10) $cx ($h - 300) 150; Start-Sleep 1; Shot "03-flick-home"
+Drag ($cx + 300) ($h / 2) ($cx - 300) ($h / 2) 250; Shot "04-home-page-swipe"
+Drag ($cx - 300) ($h / 2) ($cx + 300) ($h / 2) 250; Shot "05-home-page-back"
+Start-Process notepad; Start-Sleep 4
+Drag $cx ($h - 10) $cx ($h - 80) 400; Shot "06-short-swipe-dock"
+Start-Sleep 6; Shot "07-dock-gone"
+Drag $cx ($h - 10) $cx ($h - 300) 150; Start-Sleep 1; Shot "08-flick-home-after-dock"
+Start-Process cmd; Start-Sleep 3; Start-Process notepad; Start-Sleep 3
+Drag $cx ($h - 10) $cx ($h - 260) 900; Start-Sleep 1; Shot "09-swipe-hold-mission-control"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+Drag ($cx - 30) ($h - 10) ($cx + 200) ($h - 10) 200; Shot "10-swipe-switch-app"
+Tap ($b.Width - 60) 12; Shot "11-status-right-tap"
+Tap ($b.Width - 60) 12; Tap 60 12; Shot "12-status-left-tap"
 Copy-Item "$dir\macify.log" "$out\macify.log" -ErrorAction SilentlyContinue

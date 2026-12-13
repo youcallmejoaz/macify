@@ -1,4 +1,6 @@
 using System;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -24,6 +26,12 @@ public sealed class HomeIndicator
     Point _start;
     DateTime _startAt;
     bool _down;
+    bool _darkPill;
+    readonly DispatcherTimer _contrast;
+
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
 
     public HomeIndicator(Shell shell)
     {
@@ -33,10 +41,11 @@ public sealed class HomeIndicator
         var root = new Grid { Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)), Cursor = Cursors.Hand };
         _pill = new Rectangle
         {
-            Width = 140, Height = 5, RadiusX = 2.5, RadiusY = 2.5, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 8),
-            Fill = new SolidColorBrush(Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF)),
-            Stroke = new SolidColorBrush(Color.FromArgb(0x40, 0, 0, 0)), StrokeThickness = 0.5,
+            Width = 150, Height = 5, RadiusX = 2.5, RadiusY = 2.5, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 8),
         };
+        SetPill(dark: true);
+        // like iPadOS: the pill turns dark over light content and light over dark content
+        _contrast = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => UpdateContrast(), Dispatcher.CurrentDispatcher);
         root.Children.Add(_pill);
         _win.Content = root;
 
@@ -58,6 +67,36 @@ public sealed class HomeIndicator
             e.Handled = true;
         };
         root.LostMouseCapture += (_, _) => { _down = false; _pill.RenderTransform = null; };
+    }
+
+    void SetPill(bool dark)
+    {
+        _darkPill = dark;
+        _pill.Fill = new SolidColorBrush(dark ? Color.FromArgb(0xE6, 0x1C, 0x1C, 0x1E) : Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF));
+    }
+
+    /// <summary>Average a few screen pixels just above the pill and pick the contrasting colour.</summary>
+    void UpdateContrast()
+    {
+        if (_down) return;
+        var (b, _, scale) = Native.PrimaryMonitor();
+        int y = b.Bottom - (int)((H + 3) * scale), cx = (b.Left + b.Right) / 2;
+        IntPtr dc = GetDC(IntPtr.Zero);
+        if (dc == IntPtr.Zero) return;
+        double lum = 0; int n = 0;
+        try
+        {
+            for (int dx = -90; dx <= 90; dx += 30)
+            {
+                uint c = GetPixel(dc, cx + (int)(dx * scale), y);
+                if (c == 0xFFFFFFFF) continue; // CLR_INVALID
+                lum += 0.2126 * (c & 0xFF) + 0.7152 * ((c >> 8) & 0xFF) + 0.0722 * ((c >> 16) & 0xFF); n++;
+            }
+        }
+        finally { ReleaseDC(IntPtr.Zero, dc); }
+        if (n == 0) return;
+        bool dark = lum / n > 140;
+        if (dark != _darkPill) SetPill(dark);
     }
 
     void Decide(double dx, double dy, double ms)
@@ -86,9 +125,11 @@ public sealed class HomeIndicator
         _win.Top = b.Top / scale + b.Height / scale - H;
         if (!_win.IsVisible) _win.Show();
         WinChrome.ToTop(_win);
+        UpdateContrast();
+        _contrast.Start();
     }
 
-    public void Hide() { if (_win.IsVisible) _win.Hide(); }
-    public void Close() => _win.Close();
+    public void Hide() { _contrast.Stop(); if (_win.IsVisible) _win.Hide(); }
+    public void Close() { _contrast.Stop(); _win.Close(); }
     public bool IsVisible => _win.IsVisible;
 }
