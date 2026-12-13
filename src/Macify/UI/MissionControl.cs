@@ -1,0 +1,236 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Macify.Core;
+
+namespace Macify.UI;
+
+/// <summary>Mission Control: every open window as a live thumbnail (DWM), laid out over a blurred wallpaper.</summary>
+public sealed class MissionControlWindow : Window
+{
+    sealed class Item
+    {
+        public AppWindow Win = null!;
+        public IntPtr Thumb;
+        public Native.RECT From, To;
+        public Rect ToDip;
+        public Border Highlight = null!;
+        public TextBlock Label = null!;
+    }
+
+    readonly Canvas _canvas;
+    readonly Image _wallpaper;
+    readonly List<Item> _items = new();
+    DispatcherTimer? _anim;
+    DateTime _animStart;
+    bool _closing;
+    double _scale = 1;
+    Item? _hover;
+
+    public MissionControlWindow()
+    {
+        Title = "Mission Control";
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        ShowInTaskbar = false;
+        Topmost = true;
+        Background = Brushes.Black;
+        var grid = new Grid();
+        _wallpaper = new Image { Stretch = Stretch.UniformToFill, Effect = new BlurEffect { Radius = 40, KernelType = KernelType.Gaussian } };
+        grid.Children.Add(_wallpaper);
+        grid.Children.Add(new Border { Background = new SolidColorBrush(Color.FromArgb(0x55, 0, 0, 0)) });
+        _canvas = new Canvas();
+        grid.Children.Add(_canvas);
+        Content = grid;
+        grid.SetResourceReference(TextElement.FontFamilyProperty, "MacFont");
+
+        SourceInitialized += (_, _) => Native.AddExStyle(new WindowInteropHelper(this).Handle, Native.WS_EX_TOOLWINDOW);
+        KeyDown += (_, e) =>
+        {
+            if (e.Key is Key.Escape) Dismiss(null);
+            else if (e.Key == Key.Enter && _hover != null) Dismiss(_hover);
+        };
+        MouseMove += (_, e) => UpdateHover(e.GetPosition(_canvas));
+        MouseLeftButtonUp += (_, e) => Dismiss(HitTest(e.GetPosition(_canvas)));
+        Deactivated += (_, _) => { if (!_closing) Dismiss(null); };
+    }
+
+    public static void Open()
+    {
+        var w = new MissionControlWindow();
+        w.ShowAll();
+    }
+
+    internal void ShowAll()
+    {
+        var (b, _, scale) = Native.PrimaryMonitor();
+        _scale = scale;
+        Left = b.Left / scale; Top = b.Top / scale; Width = b.Width / scale; Height = b.Height / scale;
+        try
+        {
+            string? wp = Personalize.CurrentWallpaper();
+            if (!string.IsNullOrEmpty(wp) && File.Exists(wp))
+            {
+                var bi = new BitmapImage();
+                bi.BeginInit(); bi.UriSource = new Uri(wp); bi.DecodePixelWidth = 1280; bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit();
+                _wallpaper.Source = bi;
+            }
+        }
+        catch { }
+
+        var windows = WindowTracker.GetAppWindows().Where(w => !w.Minimized).ToList();
+        Show();
+        Activate();
+        WindowTracker.Activate(new WindowInteropHelper(this).Handle);
+        IntPtr me = new WindowInteropHelper(this).Handle;
+
+        foreach (var w in windows)
+        {
+            if (Native.DwmRegisterThumbnail(me, w.Hwnd, out IntPtr thumb) != 0) continue;
+            Native.GetWindowRect(w.Hwnd, out var r);
+            r.Left -= b.Left; r.Right -= b.Left; r.Top -= b.Top; r.Bottom -= b.Top;
+            _items.Add(new Item { Win = w, Thumb = thumb, From = r });
+        }
+        Layout(b);
+        foreach (var it in _items) Apply(it, it.From, 255);
+        _animStart = DateTime.Now;
+        _anim = new DispatcherTimer(TimeSpan.FromMilliseconds(12), DispatcherPriority.Render, (_, _) => Step(), Dispatcher);
+        _anim.Start();
+        if (_items.Count == 0)
+        {
+            var t = Ui.Text("No open windows", 20, FontWeights.SemiBold);
+            t.Foreground = Brushes.White;
+            Canvas.SetLeft(t, Width / 2 - 80); Canvas.SetTop(t, Height / 2 - 14);
+            _canvas.Children.Add(t);
+        }
+    }
+
+    /// <summary>Grid layout that keeps each window's aspect ratio and fills the screen sensibly.</summary>
+    void Layout(Native.RECT screen)
+    {
+        int n = _items.Count;
+        if (n == 0) return;
+        double sw = screen.Width, sh = screen.Height;
+        double padTop = 70 * _scale, padSide = 60 * _scale, padBottom = 80 * _scale, gap = 40 * _scale, labelH = 28 * _scale;
+        double areaW = sw - padSide * 2, areaH = sh - padTop - padBottom;
+        int bestCols = 1; double bestScale = 0;
+        for (int cols = 1; cols <= n; cols++)
+        {
+            int rows = (int)Math.Ceiling(n / (double)cols);
+            double cellW = (areaW - gap * (cols - 1)) / cols, cellH = (areaH - gap * (rows - 1)) / rows - labelH;
+            double s = _items.Min(i => Math.Min(cellW / Math.Max(i.From.Width, 1), cellH / Math.Max(i.From.Height, 1)));
+            if (s > bestScale) { bestScale = s; bestCols = cols; }
+        }
+        int c = bestCols, rCount = (int)Math.Ceiling(n / (double)c);
+        double cw = (areaW - gap * (c - 1)) / c, ch = (areaH - gap * (rCount - 1)) / rCount;
+        for (int i = 0; i < n; i++)
+        {
+            var it = _items[i];
+            int row = i / c, col = i % c;
+            int inRow = Math.Min(c, n - row * c);
+            double rowOffset = (c - inRow) * (cw + gap) / 2;          // centre short last row
+            double s = Math.Min(1, Math.Min(cw / Math.Max(it.From.Width, 1), (ch - labelH) / Math.Max(it.From.Height, 1)));
+            double w = it.From.Width * s, h = it.From.Height * s;
+            double x = padSide + rowOffset + col * (cw + gap) + (cw - w) / 2;
+            double y = padTop + row * (ch + gap) + (ch - labelH - h) / 2;
+            it.To = new Native.RECT { Left = (int)x, Top = (int)y, Right = (int)(x + w), Bottom = (int)(y + h) };
+            it.ToDip = new Rect(x / _scale, y / _scale, w / _scale, h / _scale);
+
+            var hl = new Border { Width = it.ToDip.Width + 8, Height = it.ToDip.Height + 8, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(3), BorderBrush = new SolidColorBrush(Color.FromRgb(0x0A, 0x84, 0xFF)), Visibility = Visibility.Hidden };
+            Canvas.SetLeft(hl, it.ToDip.X - 4); Canvas.SetTop(hl, it.ToDip.Y - 4);
+            _canvas.Children.Add(hl);
+            it.Highlight = hl;
+
+            string name = WindowTracker.FriendlyName(it.Win.ExePath, "");
+            var label = new TextBlock
+            {
+                Text = string.IsNullOrEmpty(name) ? it.Win.Title : name + " — " + it.Win.Title, Foreground = Brushes.White, FontSize = 13,
+                TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = Math.Max(it.ToDip.Width, 160), TextAlignment = TextAlignment.Center,
+                Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 0, Opacity = 0.8 }, Opacity = 0,
+            };
+            label.SetResourceReference(TextBlock.FontFamilyProperty, "MacFont");
+            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(label, it.ToDip.X + (it.ToDip.Width - Math.Min(label.DesiredSize.Width, label.MaxWidth)) / 2);
+            Canvas.SetTop(label, it.ToDip.Bottom + 8);
+            _canvas.Children.Add(label);
+            it.Label = label;
+        }
+    }
+
+    void Step()
+    {
+        double t = Math.Min(1, (DateTime.Now - _animStart).TotalMilliseconds / 220.0);
+        double e = 1 - Math.Pow(1 - t, 3);
+        foreach (var it in _items)
+        {
+            var (from, to) = _closing ? (it.To, it.From) : (it.From, it.To);
+            Apply(it, Lerp(from, to, e), 255);
+            it.Label.Opacity = _closing ? 1 - e : e;
+        }
+        if (t >= 1)
+        {
+            _anim!.Stop();
+            if (_closing) Finish();
+        }
+    }
+
+    static Native.RECT Lerp(Native.RECT a, Native.RECT b, double t) => new()
+    {
+        Left = (int)(a.Left + (b.Left - a.Left) * t), Top = (int)(a.Top + (b.Top - a.Top) * t),
+        Right = (int)(a.Right + (b.Right - a.Right) * t), Bottom = (int)(a.Bottom + (b.Bottom - a.Bottom) * t),
+    };
+
+    static void Apply(Item it, Native.RECT dest, byte opacity)
+    {
+        var p = new Native.DWM_THUMBNAIL_PROPERTIES
+        {
+            dwFlags = Native.DWM_TNP_RECTDESTINATION | Native.DWM_TNP_VISIBLE | Native.DWM_TNP_OPACITY | Native.DWM_TNP_SOURCECLIENTAREAONLY,
+            rcDestination = dest, opacity = opacity, fVisible = true, fSourceClientAreaOnly = false,
+        };
+        Native.DwmUpdateThumbnailProperties(it.Thumb, ref p);
+    }
+
+    Item? HitTest(Point p) => _items.FirstOrDefault(i => i.ToDip.Contains(p));
+
+    void UpdateHover(Point p)
+    {
+        if (_closing) return;
+        var hit = HitTest(p);
+        if (hit == _hover) return;
+        if (_hover != null) _hover.Highlight.Visibility = Visibility.Hidden;
+        _hover = hit;
+        if (_hover != null) _hover.Highlight.Visibility = Visibility.Visible;
+    }
+
+    Item? _chosen;
+
+    void Dismiss(Item? chosen)
+    {
+        if (_closing) return;
+        _closing = true;
+        _chosen = chosen;
+        foreach (var i in _items) i.Highlight.Visibility = Visibility.Hidden;
+        _animStart = DateTime.Now;
+        if (_anim == null || _items.Count == 0) { Finish(); return; }
+        _anim.Start();
+    }
+
+    void Finish()
+    {
+        foreach (var it in _items) Native.DwmUnregisterThumbnail(it.Thumb);
+        _items.Clear();
+        var chosen = _chosen;
+        Close();
+        if (chosen != null) WindowTracker.Activate(chosen.Win.Hwnd);
+    }
+}

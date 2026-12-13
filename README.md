@@ -1,2 +1,41 @@
-# macify
-Change to Mac
+# Macify
+
+Gives Windows 10/11 the look and feel of macOS without replacing Windows. Everything it changes is put back when it quits.
+
+## What it does
+
+| Feature | Notes |
+|---|---|
+| **Dock** | Magnification, running dots, bounce on launch, right-click menu (windows, Keep in Dock, Hide, Quit), drag to reorder, drag up to remove, drop an .exe or shortcut to add, Downloads and Recycle Bin, auto-hide |
+| **Menu bar** | Logo menu (About This PC, Sleep, Restart, Shut Down, Lock, Log Out), active app name with Hide/Quit, Window menu, battery, Wi-Fi, Spotlight, Control Centre, clock |
+| **Control Centre** | Wi-Fi, Bluetooth, Screen Mirroring, Focus, Dark Mode, display brightness, volume, Now Playing |
+| **Notification Centre** | Click the clock: date, calendar, notification list |
+| **Notification banners** | Mac-style banners top-right; Windows' own pop-ups are switched off per app |
+| **Spotlight** | Alt+Space: apps, settings pages, files (Windows Search index), calculator, web search |
+| **Mission Control** | Ctrl+↑ or a hot corner: live thumbnails of every window |
+| **Hot corners** | Mission Control, Desktop, Spotlight, Notification/Control Centre, Lock, screen saver, display sleep |
+| **Mac shortcuts** | Left Alt acts as ⌘ (Alt+C/V/X/Z/Q/W/T…, Alt+Space, Alt+`, Alt+←/→ …) |
+| **Appearance** | Light, Dark, or Auto (by time of day); uses SF Pro if it's installed |
+| **Wallpaper** | Changes with the time of day from a folder of images |
+| **Cursors and sounds** | Applies a cursor or sound pack from a folder |
+| **Quick Look** | Spacebar preview in File Explorer through the free QuickLook app (one-click install) |
+| **Hidden taskbar** | The ⌃ button in the menu bar shows the tray icons |
+
+## Run
+
+Download `Macify.exe` and run it. It's self-contained, so you don't need to install .NET. Settings opens the first time you run it. Run the exe again later to reopen Settings.
+
+Settings and log: `%AppData%\Macify\`.
+
+## If something goes wrong
+
+- **Taskbar missing after a crash:** run Macify and quit it from Settings › General. Or go to Windows Settings › Personalisation › Taskbar › Taskbar behaviours and turn off "Automatically hide the taskbar".
+- **Notification banners not showing:** check Settings › Notifications › Status. Windows must allow notification access.
+
+## Build
+
+```
+dotnet publish src/Macify/Macify.csproj -c Release -o dist
+```
+
+GitHub Actions also builds it on every push (see `.github/workflows/build.yml`).

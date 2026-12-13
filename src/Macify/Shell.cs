@@ -1,0 +1,238 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Macify.Core;
+using Macify.UI;
+
+namespace Macify;
+
+/// <summary>Owns every Macify module and turns them on/off from Settings.</summary>
+public sealed class Shell
+{
+    public static Shell? Current { get; private set; }
+
+    DockBar? _dock;
+    MenuBar? _menuBar;
+    ControlCenterWindow? _cc;
+    NotificationCenterWindow? _nc;
+    SpotlightWindow? _spotlight;
+    public NotificationService Notifications { get; } = new();
+    readonly KeyboardHook _keys = new();
+    readonly HotCorners _corners = new();
+    readonly DispatcherTimer _watch;
+    HwndSource? _hotkeyWindow;
+    bool _spotlightHotkeyRegistered;
+    Native.WinEventProc? _winEventProc;
+    IntPtr _winEventHook;
+    string _personalizeSignature = "";
+    bool _fullscreen;
+    bool _quitting;
+
+    const int HotkeySpotlight = 0xB001;
+
+    public Shell()
+    {
+        Current = this;
+        _watch = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => CheckFullscreen(), Dispatcher.CurrentDispatcher);
+    }
+
+    public async void Start()
+    {
+        Theme.Init();
+        await AppCatalog.RefreshAsync();
+
+        // message-only window for RegisterHotKey
+        _hotkeyWindow = new HwndSource(new HwndSourceParameters("MacifyHotkeys") { ParentWindow = new IntPtr(-3), Width = 0, Height = 0 });
+        _hotkeyWindow.AddHook(HotkeyProc);
+
+        _keys.Command += cmd => Application.Current.Dispatcher.BeginInvoke(() => OnKeyCommand(cmd));
+        _keys.Start();
+        _corners.Triggered += RunAction;
+
+        _winEventProc = (_, _, hwnd, _, _, _, _) => OnForeground(hwnd);
+        _winEventHook = Native.SetWinEventHook(Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventProc, 0, 0, Native.WINEVENT_OUTOFCONTEXT);
+
+        Settings.Changed += Apply;
+        Apply();
+        Personalize.Start();
+        _watch.Start();
+        OnForeground(Native.GetForegroundWindow());
+        Log.Info("Macify started");
+    }
+
+    // ------------------------------------------------------------------ apply settings
+    void Apply()
+    {
+        if (_quitting) return;
+        var s = Settings.Current;
+        try
+        {
+            Personalize.SetStartAtLogin(s.StartAtLogin);
+
+            // menu bar first so the Dock's work-area maths sees it
+            if (s.MenuBarEnabled) { _menuBar ??= new MenuBar(this); if (!_menuBar.IsVisible) _menuBar.Show(); }
+            else _menuBar?.Hide();
+
+            if (s.DockEnabled)
+            {
+                if (_dock == null) { _dock = new DockBar(); _dock.Show(); }
+                else if (!_dock.IsVisible) _dock.Show();
+                else _dock.Reload();
+            }
+            else _dock?.Hide();
+
+            if (s.HideTaskbar) Taskbar.Hide(); else Taskbar.Restore();
+
+            _keys.MacShortcuts = s.MacShortcuts;
+            _keys.MissionControlHotkey = s.MissionControlHotkey;
+            UpdateSpotlightHotkey();
+
+            if (s.MacNotifications) { if (!Notifications.Running) _ = Notifications.Start(); }
+            else if (Notifications.Running || s.BannerBackup.Count > 0) Notifications.Stop();
+
+            _corners.Update();
+
+            string sig = $"{s.CustomCursors}|{s.CursorFolder}|{s.CustomSounds}|{s.SoundFolder}|{s.DynamicWallpaper}|{s.WallpaperFolder}|{s.Appearance}|{s.LightTime}|{s.DarkTime}";
+            if (sig != _personalizeSignature) { _personalizeSignature = sig; Personalize.Apply(); }
+
+            if (s.QuickLook) QuickLook.EnsureRunning();
+        }
+        catch (Exception ex) { Log.Error("apply settings", ex); }
+    }
+
+    void UpdateSpotlightHotkey()
+    {
+        var s = Settings.Current;
+        bool want = s.SpotlightEnabled && !s.MacShortcuts; // with Mac shortcuts on, the keyboard hook handles Alt+Space
+        if (want == _spotlightHotkeyRegistered || _hotkeyWindow == null) return;
+        if (want) _spotlightHotkeyRegistered = Native.RegisterHotKey(_hotkeyWindow.Handle, HotkeySpotlight, 0x0001 /*MOD_ALT*/ | 0x4000 /*NOREPEAT*/, 0x20);
+        else { Native.UnregisterHotKey(_hotkeyWindow.Handle, HotkeySpotlight); _spotlightHotkeyRegistered = false; }
+    }
+
+    IntPtr HotkeyProc(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
+    {
+        if (msg == Native.WM_HOTKEY && w.ToInt32() == HotkeySpotlight) { ToggleSpotlight(); handled = true; }
+        return IntPtr.Zero;
+    }
+
+    // ------------------------------------------------------------------ foreground & full screen
+    DispatcherOperation? _pendingDockRefresh;
+
+    void OnForeground(IntPtr hwnd)
+    {
+        WindowTracker.NoteForeground(hwnd);
+        _menuBar?.OnForegroundChanged();
+        CheckFullscreen();
+        if (_pendingDockRefresh == null || _pendingDockRefresh.Status == DispatcherOperationStatus.Completed)
+            _pendingDockRefresh = Application.Current.Dispatcher.BeginInvoke(() => _dock?.Refresh(), DispatcherPriority.Background);
+    }
+
+    public void OnFullscreenHint(bool fullscreen) => CheckFullscreen();
+
+    void CheckFullscreen()
+    {
+        bool fs = WindowTracker.IsFullscreen(Native.GetForegroundWindow());
+        if (fs == _fullscreen) return;
+        _fullscreen = fs;
+        _dock?.SetSuppressed(fs);
+        _menuBar?.SetSuppressed(fs);
+    }
+
+    // ------------------------------------------------------------------ commands
+    void OnKeyCommand(string cmd)
+    {
+        switch (cmd)
+        {
+            case "Spotlight": if (Settings.Current.SpotlightEnabled) ToggleSpotlight(); break;
+            case "MissionControl": ShowMissionControl(); break;
+            case "Minimize":
+                var fg = Native.GetForegroundWindow();
+                if (WindowTracker.IsAppWindow(fg)) WindowTracker.Minimize(fg);
+                break;
+            case "NextWindowOfApp": NextWindowOfApp(); break;
+            case "AppSettings": Native.Chord(0x11, 0xBC); break;
+        }
+    }
+
+    static void NextWindowOfApp()
+    {
+        var cur = WindowTracker.Describe(Native.GetForegroundWindow());
+        if (cur == null) return;
+        var same = WindowTracker.GetAppWindows().Where(w => w.GroupKey == cur.GroupKey && !w.Minimized).ToList();
+        if (same.Count > 1) WindowTracker.Activate(same[^1].Hwnd); // bottom-most of the app's windows comes to the front
+    }
+
+    void RunAction(string action)
+    {
+        switch (action)
+        {
+            case "MissionControl": ShowMissionControl(); break;
+            case "ShowDesktop": Native.Chord(0x5B, 0x44); break; // Win+D
+            case "Spotlight": ToggleSpotlight(); break;
+            case "NotificationCenter": ToggleNotificationCenter(); break;
+            case "ControlCenter": ToggleControlCenter(); break;
+            case "LockScreen": Power.Lock(); break;
+            case "ScreenSaver":
+                if (_hotkeyWindow != null) Native.PostMessage(_hotkeyWindow.Handle, Native.WM_SYSCOMMAND, new IntPtr(Native.SC_SCREENSAVE), IntPtr.Zero);
+                break;
+            case "DisplaySleep": Power.DisplaySleep(); break;
+        }
+    }
+
+    public void ToggleSpotlight() { _spotlight ??= new SpotlightWindow(); _spotlight.Toggle(); }
+    public void ToggleControlCenter() { _cc ??= new ControlCenterWindow(this); _cc.Toggle(); }
+    public void ToggleNotificationCenter() { _nc ??= new NotificationCenterWindow(Notifications); _nc.Toggle(); }
+
+    MissionControlWindow? _mc;
+    public void ShowMissionControl()
+    {
+        if (_mc != null) return;
+        _cc?.HidePanel(); _nc?.HidePanel();
+        _mc = new MissionControlWindow();
+        _mc.Closed += (_, _) => _mc = null;
+        _mc.ShowAll();
+    }
+
+    public void OpenSettings() => SettingsWindow.Open(this);
+
+    // ------------------------------------------------------------------ shutdown
+    /// <summary>Undo everything Macify changed in Windows.</summary>
+    public void RestoreSystem()
+    {
+        try { Taskbar.Restore(); } catch (Exception ex) { Log.Error("restore taskbar", ex); }
+        try { Notifications.Stop(); } catch (Exception ex) { Log.Error("restore banners", ex); }
+        try { Personalize.RestoreAll(); } catch (Exception ex) { Log.Error("restore personalize", ex); }
+        try { if (_spotlightHotkeyRegistered && _hotkeyWindow != null) Native.UnregisterHotKey(_hotkeyWindow.Handle, HotkeySpotlight); } catch { }
+    }
+
+    /// <summary>Called from a crash handler; must not throw.</summary>
+    public void EmergencyRestore()
+    {
+        try { Taskbar.Restore(); } catch { }
+        try { NotificationService.RestoreWindowsBanners(); } catch { }
+    }
+
+    public void Quit()
+    {
+        if (_quitting) return;
+        _quitting = true;
+        _watch.Stop();
+        _keys.Dispose();
+        if (_winEventHook != IntPtr.Zero) Native.UnhookWinEvent(_winEventHook);
+        RestoreSystem();
+        try { _dock?.Close(); } catch { }
+        try { _menuBar?.Close(); } catch { }
+        Log.Info("Macify quit");
+        Application.Current.Shutdown();
+    }
+
+    public void RestoreDefaults()
+    {
+        Settings.Current.StartAtLogin = false;
+        Personalize.SetStartAtLogin(false);
+        Settings.Save();
+        Quit();
+    }
+}
