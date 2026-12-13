@@ -98,7 +98,73 @@ public static class Ui
         menu.Placement = mode;
         menu.HorizontalOffset = hOffset;
         menu.VerticalOffset = vOffset;
+
+        // The bar and the Dock never take focus, so on their own a menu gets no keys (Esc, arrows) and isn't told about
+        // clicks elsewhere: it would stay stuck open. Like macOS, the menu's window takes focus while the menu is open,
+        // then hands it back to the app that had it.
+        var owner = Window.GetWindow(target);
+        IntPtr h = owner == null ? IntPtr.Zero : new System.Windows.Interop.WindowInteropHelper(owner).Handle;
+        if (h != IntPtr.Zero)
+        {
+            IntPtr before = Native.GetForegroundWindow();
+            Native.RemoveExStyle(h, Native.WS_EX_NOACTIVATE);
+            Macify.Core.WindowTracker.Activate(h);
+            void Closed(object? sender, RoutedEventArgs e)
+            {
+                menu.Closed -= Closed;
+                Native.AddExStyle(h, Native.WS_EX_NOACTIVATE);
+                // after the chosen command has run: if nothing else took focus, give it back
+                menu.Dispatcher.BeginInvoke(() =>
+                {
+                    if (Native.GetForegroundWindow() == h && before != IntPtr.Zero && before != h && Native.IsWindowVisible(before))
+                        Macify.Core.WindowTracker.Activate(before);
+                }, System.Windows.Threading.DispatcherPriority.Background);
+            }
+            menu.Closed += Closed;
+        }
         menu.IsOpen = true;
+        menu.Focus();
+        WatchForDismiss(menu, target);
+    }
+
+    /// <summary>Close the menu on Esc or a click anywhere outside it, whatever has focus. Windows only tells a menu about
+    /// outside clicks when its window is in front, which a shell bar can't always be.</summary>
+    static void WatchForDismiss(ContextMenu menu, FrameworkElement target)
+    {
+        bool wasDown = true; // ignore the press that opened the menu
+        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input, menu.Dispatcher) { Interval = TimeSpan.FromMilliseconds(30) };
+        void Stop(object? s, RoutedEventArgs e) { timer.Stop(); menu.Closed -= Stop; }
+        menu.Closed += Stop;
+        timer.Tick += (_, _) =>
+        {
+            if (!menu.IsOpen) { timer.Stop(); return; }
+            if ((Native.GetAsyncKeyState(0x1B) & 0x8000) != 0) { menu.IsOpen = false; return; } // Esc
+            bool down = (Native.GetAsyncKeyState(0x01) & 0x8000) != 0 || (Native.GetAsyncKeyState(0x02) & 0x8000) != 0;
+            if (down && !wasDown && Native.GetCursorPos(out var p) && !Inside(menu, p) && !Inside(target, p) && !InSubmenu(menu, p))
+                menu.IsOpen = false;
+            wasDown = down;
+        };
+        timer.Start();
+    }
+
+    static bool Inside(FrameworkElement e, Native.POINT p)
+    {
+        if (!e.IsVisible || PresentationSource.FromVisual(e) == null) return false;
+        var tl = e.PointToScreen(new Point(0, 0));
+        var br = e.PointToScreen(new Point(e.ActualWidth, e.ActualHeight));
+        return p.X >= tl.X && p.X <= br.X && p.Y >= tl.Y && p.Y <= br.Y;
+    }
+
+    static bool InSubmenu(ItemsControl menu, Native.POINT p)
+    {
+        foreach (var item in menu.Items)
+            if (item is MenuItem mi && mi.IsSubmenuOpen)
+            {
+                foreach (var sub in mi.Items)
+                    if (mi.ItemContainerGenerator.ContainerFromItem(sub) is FrameworkElement fe && Inside(fe, p)) return true;
+                if (InSubmenu(mi, p)) return true;
+            }
+        return false;
     }
 
     /// <summary>The Windows logo drawn as four squares (fallback when the SF Pro Apple glyph isn't available).</summary>
