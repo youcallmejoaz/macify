@@ -86,9 +86,10 @@ public sealed class LaunchpadWindow : Window
         _root.Children.Add(new Border { Background = new SolidColorBrush(home ? Color.FromArgb(0x1A, 0, 0, 0) : Color.FromArgb(0x66, 0x10, 0x10, 0x14)) });
 
         _content = new Grid { RenderTransform = _zoom, RenderTransformOrigin = new Point(0.5, 0.5), Opacity = 0 };
-        _content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(110) });
+        // home: status bar on top, page dots just above the Dock (which is ~110 tall in tablet mode)
+        _content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(home ? 48 : 110) });
         _content.RowDefinitions.Add(new RowDefinition());
-        _content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(70) });
+        _content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(home ? 140 : 70) });
         _root.Children.Add(_content);
 
         // search field
@@ -197,9 +198,9 @@ public sealed class LaunchpadWindow : Window
         var (b, _, scale) = Native.PrimaryMonitor();
         Left = b.Left / scale; Top = b.Top / scale; Width = b.Width / scale; Height = b.Height / scale;
         _pageW = Width - 120;
-        _pageH = Height - 110 - 70 - 40 - (_home ? 90 : 0); // home: leave room for the Dock
-        _cols = Math.Clamp((int)(_pageW / Cell), 4, 9);
-        _rows = Math.Clamp((int)(_pageH / Cell), 3, 6);
+        _pageH = _home ? Height - 48 - 140 : Height - 110 - 70 - 40;
+        _cols = Math.Clamp((int)(_pageW / Cell), 4, _home ? 8 : 9);
+        _rows = Math.Clamp((int)(_pageH / RowH), 3, 6);
         _viewport.Width = Width; _viewport.Height = _pageH;
 
         if (_home) AppCatalog.Loaded += OnCatalogLoaded; // the home screen stays open: follow app installs
@@ -283,6 +284,7 @@ public sealed class LaunchpadWindow : Window
 
     // ------------------------------------------------------------------ layout
     int PerPage => _cols * _rows;
+    double RowH => _home ? 124 : Cell; // iPad rows are tighter than Launchpad's
 
     void Build()
     {
@@ -297,8 +299,8 @@ public sealed class LaunchpadWindow : Window
                 Margin = new Thickness(0),
             };
             var inner = new Grid { Width = Width, Height = _pageH };
-            page.Width = _cols * Cell; page.Height = _rows * Cell;
-            page.HorizontalAlignment = HorizontalAlignment.Center; page.VerticalAlignment = VerticalAlignment.Top;
+            page.Width = _cols * Cell; page.Height = _rows * RowH;
+            page.HorizontalAlignment = HorizontalAlignment.Center; page.VerticalAlignment = _home ? VerticalAlignment.Center : VerticalAlignment.Top;
             inner.Children.Add(page);
             for (int i = p * PerPage; i < Math.Min(_shown.Count, (p + 1) * PerPage); i++) page.Children.Add(MakeTile(_shown[i], i));
             _strip.Children.Add(inner);
@@ -324,7 +326,7 @@ public sealed class LaunchpadWindow : Window
         stack.Children.Add(img);
         stack.Children.Add(label);
         var tile = new Border { Child = stack, CornerRadius = new CornerRadius(14), Margin = new Thickness(8, 2, 8, 2), Background = Brushes.Transparent, Tag = index, Cursor = Cursors.Hand, ToolTip = app.Name };
-        tile.MouseEnter += (_, _) => Select(index);
+        if (!_home) tile.MouseEnter += (_, _) => Select(index); // no hover highlight on a touch home screen
         tile.MouseLeftButtonDown += (_, e) => { e.Handled = true; tile.Opacity = 0.6; };
         tile.MouseLeave += (_, _) => tile.Opacity = 1;
         tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; tile.Opacity = 1; if (!_swiped) LaunchApp(app); };
