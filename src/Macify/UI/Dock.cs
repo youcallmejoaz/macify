@@ -51,10 +51,13 @@ public sealed class DockBar
     bool _dragging;
 
     static Settings S => Settings.Current;
-    double Base => S.DockIconSize;
-    double Mag => S.DockMagnify ? S.DockMagnification : 1.0;
+    // tablet mode: big iPad-style icons, no magnification, hides over apps and peeks on a home-bar swipe
+    bool _tablet;
+    DateTime _peekUntil = DateTime.MinValue;
+    double Base => _tablet ? Math.Max(S.DockIconSize, 64) : S.DockIconSize;
+    double Mag => _tablet ? 1.0 : S.DockMagnify ? S.DockMagnification : 1.0;
     double BgHeight => PadTop + Base + DotArea;
-    string Mode => S.DockMode;
+    string Mode => _tablet ? "Smart" : S.DockMode;
 
     sealed class Tile
     {
@@ -174,6 +177,23 @@ public sealed class DockBar
         RequestRefresh();
     }
 
+    public void SetTablet(bool on)
+    {
+        if (_tablet == on) return;
+        _tablet = on;
+        _bg.CornerRadius = new CornerRadius(on ? 26 : Radius);
+        _peekUntil = DateTime.MinValue;
+        Reload();
+    }
+
+    /// <summary>Show the Dock for a few seconds over a full-screen app (iPad: short swipe up from the bottom).</summary>
+    public void Peek()
+    {
+        _peekUntil = DateTime.Now.AddSeconds(4);
+        _leftAt = DateTime.MaxValue;
+        SetHidden(false);
+    }
+
     public void SetSuppressed(bool suppressed)
     {
         if (_suppressed == suppressed) return;
@@ -204,6 +224,7 @@ public sealed class DockBar
     void ModeTick()
     {
         if (_suppressed || _dragging || _menuOpen) return;
+        if (DateTime.Now < _peekUntil) { SetHidden(false); return; }
         bool pointerOver = PointerOverDock(out bool atEdge);
         bool wantHidden = Mode == "AutoHide" || FrontWindowOverlaps();
         if (!wantHidden) { _leftAt = DateTime.MaxValue; SetHidden(false); return; }
@@ -606,7 +627,7 @@ public sealed class DockBar
 
     void ShowLabel(Tile t)
     {
-        if (t.Kind == "sep") return;
+        if (t.Kind == "sep" || _tablet) return;
         _labelTile = t;
         _labelText.Text = t.Name;
         _label.Visibility = Visibility.Visible;

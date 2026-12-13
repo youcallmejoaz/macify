@@ -32,6 +32,11 @@ public sealed class Shell
     string _personalizeSignature = "";
     bool _fullscreen;
     bool _quitting;
+    // iPad layout (360° convertible folded into tablet)
+    bool _tablet;
+    LaunchpadWindow? _home;
+    HomeIndicator? _indicator;
+    DispatcherTimer? _tabletDebounce;
 
     const int HotkeySpotlight = 0xB001;
 
@@ -126,6 +131,8 @@ public sealed class Shell
             if (sig != _personalizeSignature) { _personalizeSignature = sig; Personalize.Apply(); }
 
             if (s.QuickLook) QuickLook.EnsureRunning();
+
+            EvaluateTablet();
         }
         catch (Exception ex) { Log.Error("apply settings", ex); }
     }
@@ -155,12 +162,19 @@ public sealed class Shell
         if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero) return;
         if (ev != Native.EVENT_OBJECT_DESTROY && Native.GetAncestor(hwnd, 2 /*GA_ROOT*/) != hwnd) return;
         if (ev == Native.EVENT_OBJECT_SHOW && Settings.Current.HideTaskbar && Native.GetClass(hwnd) == "Shell_TrayWnd") Taskbar.Enforce();
+        if (ev == Native.EVENT_OBJECT_SHOW && _tablet) TabletMode.MaximizeIfApp(hwnd);
         _dock?.RequestRefresh();
     }
 
     IntPtr BroadcastProc(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
     {
         if (_taskbarCreatedMsg != 0 && (uint)msg == _taskbarCreatedMsg) ScheduleRecover("Explorer restarted");
+        else if (msg == 0x001A /*WM_SETTINGCHANGE*/ && TabletMode.IsSlateChangeMessage(l))
+        {
+            // the hinge reports a few changes while it moves: act once it settles
+            _tabletDebounce ??= new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => { _tabletDebounce!.Stop(); EvaluateTablet(); }, Dispatcher.CurrentDispatcher);
+            _tabletDebounce.Stop(); _tabletDebounce.Start();
+        }
         return IntPtr.Zero;
     }
 
@@ -207,6 +221,7 @@ public sealed class Shell
     {
         WindowTracker.NoteForeground(hwnd);
         _menuBar?.OnForegroundChanged();
+        if (_tablet) TabletForeground(hwnd);
         CheckFullscreen();
         _dock?.RequestRefresh();
     }
@@ -278,12 +293,72 @@ public sealed class Shell
             case "DesktopRight": _mc?.CloseAnimated(); Native.Chord(0x11, 0x5B, 0x27); break; // Ctrl+Win+→
             case "DesktopLeft": _mc?.CloseAnimated(); Native.Chord(0x11, 0x5B, 0x25); break;  // Ctrl+Win+←
             case "Launchpad": _mc?.CloseAnimated(); ToggleLaunchpad(); break;
+            case "ShowDesktop" when _tablet: GoHome(); break;
             case "ShowDesktop":
                 if (LaunchpadWindow.Current != null) LaunchpadWindow.Current.Dismiss(); // spread closes Launchpad, like macOS
                 else Native.Chord(0x5B, 0x44); // Win+D
                 break;
         }
     }
+
+    // ------------------------------------------------------------------ iPad layout
+    void EvaluateTablet()
+    {
+        if (_quitting) return;
+        bool want = TabletMode.Wanted;
+        if (want == _tablet) return;
+        _tablet = want;
+        Log.Info(want ? "tablet layout on" : "tablet layout off");
+        try
+        {
+            _corners.Paused = want;
+            _corners.Update();
+            _menuBar?.SetTablet(want);
+            _dock?.SetTablet(want);
+            if (want)
+            {
+                LaunchpadWindow.Current?.Dismiss();
+                _home ??= LaunchpadWindow.CreateHome();
+                _indicator ??= new HomeIndicator(this);
+                var fg = Native.GetForegroundWindow();
+                TabletMode.MaximizeIfApp(fg);
+                TabletForeground(fg);
+            }
+            else
+            {
+                _indicator?.Close(); _indicator = null;
+                _home?.CloseHome(); _home = null;
+            }
+        }
+        catch (Exception ex) { Log.Error("tablet layout", ex); }
+    }
+
+    /// <summary>iPad: apps open full screen, and the home bar shows only over an app.</summary>
+    void TabletForeground(IntPtr hwnd)
+    {
+        if (_indicator == null) return;
+        if (WindowTracker.IsAppWindow(hwnd) && !WindowTracker.IsOwn(hwnd))
+        {
+            TabletMode.MaximizeIfApp(hwnd);
+            _indicator.Show();
+        }
+        else if (!WindowTracker.IsOwn(hwnd)) _indicator.Hide(); // desktop / home screen
+    }
+
+    /// <summary>Swipe up from the home bar: back to the home screen. Minimises apps rather than Win+D,
+    /// which would hide the home screen too.</summary>
+    public void GoHome()
+    {
+        _cc?.HidePanel(); _nc?.HidePanel();
+        if (_mc != null) _mc.CloseAnimated();
+        foreach (var w in WindowTracker.GetAppWindows())
+            if (!w.Minimized) WindowTracker.Minimize(w.Hwnd);
+        _indicator?.Hide();
+        _dock?.Peek();
+    }
+
+    /// <summary>Short swipe up from the home bar: show the Dock over the app.</summary>
+    public void PeekDock() => _dock?.Peek();
 
     public void ToggleLaunchpad()
     {
@@ -347,6 +422,7 @@ public sealed class Shell
         try { _broadcastWindow?.Dispose(); } catch { }
         RestoreSystem();
         try { _gestures.Stop(); } catch { } // gives Windows its own trackpad gestures back
+        try { _indicator?.Close(); _home?.CloseHome(); } catch { }
         try { _dock?.Close(); } catch { }
         try { _menuBar?.Close(); } catch { }
         Log.Info("Macify quit");

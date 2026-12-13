@@ -23,7 +23,9 @@ namespace Macify.UI;
 /// </summary>
 public sealed class LaunchpadWindow : Window
 {
-    const double Cell = 132, IconSize = 76;
+    double Cell = 132, IconSize = 76;
+    /// <summary>iPad home screen mode: lives behind every window, sharp wallpaper, never closes itself.</summary>
+    readonly bool _home;
 
     static ImageSource? _wallCache;
     static string _wallKey = "";
@@ -56,21 +58,32 @@ public sealed class LaunchpadWindow : Window
         Current.Open();
     }
 
-    LaunchpadWindow()
+    /// <summary>The iPad-style home screen (tablet mode). Shown behind all windows until tablet mode ends.</summary>
+    public static LaunchpadWindow CreateHome()
     {
+        var w = new LaunchpadWindow(home: true);
+        w.Open();
+        return w;
+    }
+
+    LaunchpadWindow(bool home = false)
+    {
+        _home = home;
+        if (home) { Cell = 150; IconSize = 84; }
         Title = "Launchpad";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
-        Topmost = true;
+        Topmost = !home;
         Background = new LinearGradientBrush(Color.FromRgb(0x3A, 0x4A, 0x6B), Color.FromRgb(0x1C, 0x1F, 0x2B), 90);
         UseLayoutRounding = true;
 
         _root = new Grid();
-        var wall = new Image { Stretch = Stretch.UniformToFill, Source = Wallpaper(), Effect = new BlurEffect { Radius = 28, RenderingBias = RenderingBias.Performance } };
+        var wall = new Image { Stretch = Stretch.UniformToFill, Source = Wallpaper(home ? 1920 : 480) };
+        if (!home) wall.Effect = new BlurEffect { Radius = 28, RenderingBias = RenderingBias.Performance };
         RenderOptions.SetBitmapScalingMode(wall, BitmapScalingMode.LowQuality);
         _root.Children.Add(wall);
-        _root.Children.Add(new Border { Background = new SolidColorBrush(Color.FromArgb(0x66, 0x10, 0x10, 0x14)) });
+        _root.Children.Add(new Border { Background = new SolidColorBrush(home ? Color.FromArgb(0x1A, 0, 0, 0) : Color.FromArgb(0x66, 0x10, 0x10, 0x14)) });
 
         _content = new Grid { RenderTransform = _zoom, RenderTransformOrigin = new Point(0.5, 0.5), Opacity = 0 };
         _content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(110) });
@@ -95,6 +108,7 @@ public sealed class LaunchpadWindow : Window
         _search.TextChanged += (_, _) => { _placeholder.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden; Filter(); };
         searchBox.Children.Add(_search);
         Grid.SetRow(searchBox, 0);
+        if (home) searchBox.Visibility = Visibility.Hidden; // iPad home has no search field
         _content.Children.Add(searchBox);
 
         // paged grid
@@ -115,12 +129,40 @@ public sealed class LaunchpadWindow : Window
         Content = _root;
         _root.SetResourceReference(TextElement.FontFamilyProperty, "MacFont");
 
-        SourceInitialized += (_, _) => Native.AddExStyle(new WindowInteropHelper(this).Handle, Native.WS_EX_TOOLWINDOW);
-        Deactivated += (_, _) => { if (!_closing && !_menuOpen) Dismiss(); };
+        SourceInitialized += (_, _) =>
+        {
+            var h = new WindowInteropHelper(this).Handle;
+            Native.AddExStyle(h, Native.WS_EX_TOOLWINDOW | (home ? Native.WS_EX_NOACTIVATE : 0));
+            if (home) HwndSource.FromHwnd(h)?.AddHook(KeepAtBottom);
+        };
+        Deactivated += (_, _) => { if (!_home && !_closing && !_menuOpen) Dismiss(); };
+        // swipe between pages with a finger (or a mouse drag)
+        PreviewMouseLeftButtonDown += (_, e) => { _dragStart = e.GetPosition(this); _dragging = false; _swiped = false; _pressed = true; };
+        PreviewMouseMove += (_, e) =>
+        {
+            if (!_pressed || e.LeftButton != MouseButtonState.Pressed) { _pressed = false; return; }
+            double dx = e.GetPosition(this).X - _dragStart.X, dy = e.GetPosition(this).Y - _dragStart.Y;
+            if (!_dragging && Math.Abs(dx) > 24 && Math.Abs(dx) > Math.Abs(dy)) { _dragging = true; CaptureMouse(); }
+            if (_dragging)
+            {
+                _stripX.BeginAnimation(TranslateTransform.XProperty, null);
+                _stripX.X = -_page * Width + dx * ((_page == 0 && dx > 0) || (_page == _pages - 1 && dx < 0) ? 0.3 : 1); // rubber-band at the ends
+            }
+        };
+        PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            _pressed = false;
+            if (!_dragging) return;
+            _dragging = false; _swiped = true;
+            ReleaseMouseCapture();
+            double dx = e.GetPosition(this).X - _dragStart.X;
+            GoTo(dx < -Width * 0.12 ? _page + 1 : dx > Width * 0.12 ? _page - 1 : _page, true);
+            e.Handled = true;
+        };
         PreviewKeyDown += OnKey;
         MouseWheel += OnWheel;
         // a click on empty space closes, like macOS
-        _root.MouseLeftButtonUp += (_, e) => { if (!_closing && e.OriginalSource is not TextBox && TileFrom(e.OriginalSource) == null && !IsInside(e.OriginalSource, searchBox) && !IsInside(e.OriginalSource, _dots)) Dismiss(); };
+        _root.MouseLeftButtonUp += (_, e) => { if (!_home && !_swiped && !_closing && e.OriginalSource is not TextBox && TileFrom(e.OriginalSource) == null && !IsInside(e.OriginalSource, searchBox) && !IsInside(e.OriginalSource, _dots)) Dismiss(); };
         Closed += (_, _) => { if (Current == this) Current = null; AppCatalog.Loaded -= OnCatalogLoaded; };
     }
 
@@ -130,7 +172,7 @@ public sealed class LaunchpadWindow : Window
         return false;
     }
 
-    static ImageSource? Wallpaper()
+    static ImageSource? Wallpaper(int decodeWidth = 480)
     {
         try
         {
@@ -138,10 +180,10 @@ public sealed class LaunchpadWindow : Window
             if (string.IsNullOrEmpty(wp) || !File.Exists(wp))
                 wp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Themes\TranscodedWallpaper");
             if (!File.Exists(wp)) return null;
-            string key = wp + "|" + File.GetLastWriteTimeUtc(wp).Ticks;
+            string key = wp + "|" + File.GetLastWriteTimeUtc(wp).Ticks + "|" + decodeWidth;
             if (key == _wallKey && _wallCache != null) return _wallCache;
             var bi = new BitmapImage();
-            bi.BeginInit(); bi.UriSource = new Uri(wp); bi.DecodePixelWidth = 480; bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit();
+            bi.BeginInit(); bi.UriSource = new Uri(wp); bi.DecodePixelWidth = decodeWidth; bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit();
             bi.Freeze();
             _wallKey = key; _wallCache = bi;
             return bi;
@@ -155,14 +197,22 @@ public sealed class LaunchpadWindow : Window
         var (b, _, scale) = Native.PrimaryMonitor();
         Left = b.Left / scale; Top = b.Top / scale; Width = b.Width / scale; Height = b.Height / scale;
         _pageW = Width - 120;
-        _pageH = Height - 110 - 70 - 40;
+        _pageH = Height - 110 - 70 - 40 - (_home ? 90 : 0); // home: leave room for the Dock
         _cols = Math.Clamp((int)(_pageW / Cell), 4, 9);
         _rows = Math.Clamp((int)(_pageH / Cell), 3, 6);
         _viewport.Width = Width; _viewport.Height = _pageH;
 
+        if (_home) AppCatalog.Loaded += OnCatalogLoaded; // the home screen stays open: follow app installs
         if (AppCatalog.IsLoaded) LoadApps();
-        else { _empty.Text = "Loading apps…"; AppCatalog.Loaded += OnCatalogLoaded; _ = AppCatalog.RefreshAsync(); }
+        else { _empty.Text = "Loading apps…"; if (!_home) AppCatalog.Loaded += OnCatalogLoaded; _ = AppCatalog.RefreshAsync(); }
 
+        if (_home)
+        {
+            Show();
+            Native.SetWindowPos(new WindowInteropHelper(this).Handle, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+            _content.Opacity = 1; _zoom.ScaleX = _zoom.ScaleY = 1;
+            return;
+        }
         Show();
         Activate();
         WindowTracker.Activate(new WindowInteropHelper(this).Handle);
@@ -277,7 +327,7 @@ public sealed class LaunchpadWindow : Window
         tile.MouseEnter += (_, _) => Select(index);
         tile.MouseLeftButtonDown += (_, e) => { e.Handled = true; tile.Opacity = 0.6; };
         tile.MouseLeave += (_, _) => tile.Opacity = 1;
-        tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; tile.Opacity = 1; LaunchApp(app); };
+        tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; tile.Opacity = 1; if (!_swiped) LaunchApp(app); };
         tile.MouseRightButtonUp += (_, e) => { e.Handled = true; ShowMenu(app, tile); };
         _tiles.Add(tile);
 
@@ -340,7 +390,7 @@ public sealed class LaunchpadWindow : Window
         switch (e.Key)
         {
             case Key.Escape:
-                if (_search.Text.Length > 0) _search.Text = ""; else Dismiss();
+                if (_search.Text.Length > 0) _search.Text = ""; else if (!_home) Dismiss();
                 e.Handled = true; break;
             case Key.Enter:
                 if (_selected >= 0 && _selected < _shown.Count) LaunchApp(_shown[_selected]);
@@ -378,7 +428,32 @@ public sealed class LaunchpadWindow : Window
         return null;
     }
 
-    void LaunchApp(CatalogApp app) => Dismiss(() => { Shell.Current?.NotifyLaunch(app); AppCatalog.Launch(app.Launch); });
+    void LaunchApp(CatalogApp app)
+    {
+        if (_home) { Shell.Current?.NotifyLaunch(app); AppCatalog.Launch(app.Launch); return; }
+        Dismiss(() => { Shell.Current?.NotifyLaunch(app); AppCatalog.Launch(app.Launch); });
+    }
+
+    Point _dragStart;
+    bool _dragging, _swiped, _pressed;
+
+    /// <summary>Home screen: never rise above app windows, whatever is clicked.</summary>
+    static IntPtr KeepAtBottom(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
+    {
+        const int WM_WINDOWPOSCHANGING = 0x0046;
+        if (msg == WM_WINDOWPOSCHANGING)
+        {
+            var pos = System.Runtime.InteropServices.Marshal.PtrToStructure<WINDOWPOS>(l);
+            if ((pos.flags & 0x4 /*SWP_NOZORDER*/) == 0) { pos.hwndInsertAfter = Native.HWND_BOTTOM; System.Runtime.InteropServices.Marshal.StructureToPtr(pos, l, false); }
+        }
+        return IntPtr.Zero;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct WINDOWPOS { public IntPtr hwnd, hwndInsertAfter; public int x, y, cx, cy; public uint flags; }
+
+    /// <summary>Close the home screen when tablet mode ends.</summary>
+    public void CloseHome() { _closing = true; Close(); }
 
     bool _menuOpen;
 

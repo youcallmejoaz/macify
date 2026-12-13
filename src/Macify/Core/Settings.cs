@@ -71,6 +71,8 @@ public sealed class Settings
     public bool DockShowLaunchpad { get; set; } = true;
     public bool MacGestures { get; set; } = true;
     public bool MacIcons { get; set; } = true;
+    /// <summary>iPad layout when the convertible folds into tablet: "Auto", "On" or "Off".</summary>
+    public string TabletUI { get; set; } = "Auto";
     public int GestureBackup3 { get; set; } = -1;
     public int GestureBackup4 { get; set; } = -1;
     public bool GestureBackupSaved { get; set; }

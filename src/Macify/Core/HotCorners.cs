@@ -33,10 +33,13 @@ public sealed class HotCorners
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => Tick(), Dispatcher.CurrentDispatcher);
     }
 
+    /// <summary>Off in tablet mode: fingers on screen edges shouldn't fire corners.</summary>
+    public bool Paused { get; set; }
+
     public void Update()
     {
         var s = Settings.Current;
-        bool any = s.CornerTopLeft != "None" || s.CornerTopRight != "None" || s.CornerBottomLeft != "None" || s.CornerBottomRight != "None";
+        bool any = !Paused && s.CornerTopLeft != "None" || s.CornerTopRight != "None" || s.CornerBottomLeft != "None" || s.CornerBottomRight != "None";
         if (any) _timer.Start(); else _timer.Stop();
     }
 

@@ -27,6 +27,13 @@ public sealed class MenuBar
     readonly Shell _shell;
     bool _suppressed;
     IntPtr _appHwnd;
+    // iPad status bar (tablet mode)
+    bool _tablet;
+    readonly StackPanel _tabletLeft;
+    readonly TextBlock _tabletTime, _tabletDate;
+    readonly UIElement _searchBtn, _ccBtn, _clockBtn;
+    Point _touchStart;
+    bool _touching;
 
     public MenuBar(Shell shell)
     {
@@ -67,16 +74,39 @@ public sealed class MenuBar
         var wifiBtn = Ui.Plain(_wifiSlot, () => AppCatalog.Open("ms-availablenetworks:"), new Thickness(7, 0, 7, 0));
         _right.Children.Add(wifiBtn);
 
-        var search = Ui.Plain(Ui.Glyph("", 13), () => _shell.ToggleSpotlight(), new Thickness(7, 0, 7, 0));
+        var search = _searchBtn = Ui.Plain(Ui.Glyph("", 13), () => _shell.ToggleSpotlight(), new Thickness(7, 0, 7, 0));
         _right.Children.Add(search);
 
         var cc = Ui.Plain(Ui.ControlCenterIcon(), null, new Thickness(7, 0, 7, 0));
+        _ccBtn = cc;
         cc.Click += (_, _) => _shell.ToggleControlCenter();
         _right.Children.Add(cc);
 
         _clock = Ui.Text("", 13);
         var clockBtn = Ui.Plain(_clock, () => _shell.ToggleNotificationCenter(), new Thickness(8, 0, 8, 0));
+        _clockBtn = clockBtn;
         _right.Children.Add(clockBtn);
+
+        // ---- iPad status bar: time and date on the left; swipe down on the right for Control Centre, left for Notifications
+        _tabletTime = Ui.Text("", 14, FontWeights.SemiBold);
+        _tabletDate = Ui.Text("", 13);
+        _tabletDate.Margin = new Thickness(8, 0, 0, 0);
+        _tabletLeft = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(22, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        _tabletLeft.Children.Add(_tabletTime);
+        _tabletLeft.Children.Add(_tabletDate);
+        grid.Children.Add(_tabletLeft);
+        grid.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (!_tablet) return;
+            _touching = true; _touchStart = e.GetPosition(grid); grid.CaptureMouse(); e.Handled = true;
+        };
+        grid.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            if (!_tablet || !_touching) return;
+            _touching = false; grid.ReleaseMouseCapture(); e.Handled = true;
+            // tap or swipe down: right third → Control Centre, elsewhere → Notification Centre (iPad)
+            if (_touchStart.X > grid.ActualWidth * 0.66) _shell.ToggleControlCenter(); else _shell.ToggleNotificationCenter();
+        };
 
         _appBar = new AppBar(_win, Native.ABE_TOP);
         _appBar.FullscreenChanged += fs => _shell.OnFullscreenHint(fs);
@@ -147,6 +177,20 @@ public sealed class MenuBar
     }
 
     /// <summary>Settings changed (clock format etc.).</summary>
+    /// <summary>Switch between the Mac menu bar and the iPad status bar.</summary>
+    public void SetTablet(bool on)
+    {
+        if (_tablet == on) return;
+        _tablet = on;
+        _left.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        _tabletLeft.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var e in new[] { _searchBtn, _ccBtn, _clockBtn }) e.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        _right.IsHitTestVisible = !on; // the whole bar becomes one swipe/tap area
+        _right.Margin = new Thickness(0, 0, on ? 18 : 8, 0);
+        _lastClock = "";
+        UpdateClock();
+    }
+
     public void Reload()
     {
         if (!_win.IsVisible) return;
@@ -173,7 +217,12 @@ public sealed class MenuBar
         string time = s.Clock24h ? now.ToString(s.ClockSeconds ? "HH:mm:ss" : "HH:mm", CultureInfo.CurrentCulture)
                                  : now.ToString(s.ClockSeconds ? "h:mm:ss tt" : "h:mm tt", CultureInfo.CurrentCulture);
         string text = s.ClockShowDate ? now.ToString("ddd d MMM", CultureInfo.CurrentCulture) + "   " + time : time;
-        if (text != _lastClock) { _clock.Text = text; _lastClock = text; }
+        if (text != _lastClock)
+        {
+            _clock.Text = text; _lastClock = text;
+            _tabletTime.Text = s.Clock24h ? now.ToString("HH:mm", CultureInfo.CurrentCulture) : now.ToString("h:mm", CultureInfo.CurrentCulture);
+            _tabletDate.Text = now.ToString("ddd d MMM", CultureInfo.CurrentCulture);
+        }
     }
 
     void UpdateStatus()

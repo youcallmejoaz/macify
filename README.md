@@ -84,3 +84,15 @@ Macify switches Windows' own 3/4-finger swipes off (backing up your settings) an
 ## Mac-style icons
 
 Dock and Launchpad icons get the macOS squircle tile, margin and soft shadow. Square icons are clipped to the shape; free-form icons sit on a light plate, as macOS does. Each icon is drawn once and cached. Toggle: Settings › Dock › Mac-style app icons.
+
+## Tablet mode (360° convertibles)
+
+Fold the screen back and Macify switches to an iPad layout; fold it again and the Mac layout returns.
+
+- **Home screen**: your apps in pages behind everything, swipe sideways to change page, tap to open.
+- **Status bar**: time and date on the left; tap or swipe down on the right for Control Centre, on the left for Notifications.
+- **Dock**: bigger icons, no magnification; hides over apps.
+- **Home bar** over apps: flick up = home, swipe up and hold = Mission Control, short swipe up = show the Dock, swipe left/right = switch apps.
+- Apps open maximised. Hot corners pause.
+
+It follows the posture Windows reports (`ConvertibleSlateMode`). If your device doesn't report it, set Settings › General › Tablet mode to Always / Never. Windows' own edge swipes still work.

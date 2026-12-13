@@ -1,0 +1,94 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using Macify.Core;
+
+namespace Macify.UI;
+
+/// <summary>
+/// The iPad home indicator: a pill at the bottom of the screen while an app is open.
+///   flick up → Home · swipe up and pause → app switcher (Mission Control) · short swipe up → show the Dock
+///   swipe left / right → previous / next app
+/// A tiny window: costs nothing until touched.
+/// </summary>
+public sealed class HomeIndicator
+{
+    const double W = 260, H = 26;
+    readonly Window _win;
+    readonly Rectangle _pill;
+    readonly Shell _shell;
+    Point _start;
+    DateTime _startAt;
+    bool _down;
+
+    public HomeIndicator(Shell shell)
+    {
+        _shell = shell;
+        _win = new Window { AllowsTransparency = true, Background = Brushes.Transparent, Title = "Macify Home Indicator", Width = W, Height = H };
+        WinChrome.MakeShellWindow(_win, noActivate: true);
+        var root = new Grid { Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)), Cursor = Cursors.Hand };
+        _pill = new Rectangle
+        {
+            Width = 140, Height = 5, RadiusX = 2.5, RadiusY = 2.5, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 8),
+            Fill = new SolidColorBrush(Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF)),
+            Stroke = new SolidColorBrush(Color.FromArgb(0x40, 0, 0, 0)), StrokeThickness = 0.5,
+        };
+        root.Children.Add(_pill);
+        _win.Content = root;
+
+        root.MouseLeftButtonDown += (_, e) => { _down = true; _start = e.GetPosition(root); _startAt = DateTime.Now; root.CaptureMouse(); e.Handled = true; };
+        root.MouseMove += (_, e) =>
+        {
+            if (!_down) return;
+            double dy = e.GetPosition(root).Y - _start.Y;
+            _pill.RenderTransform = new TranslateTransform(0, Math.Clamp(dy * 0.25, -14, 0)); // pill follows the finger a little
+        };
+        root.MouseLeftButtonUp += (_, e) =>
+        {
+            if (!_down) return;
+            _down = false;
+            root.ReleaseMouseCapture();
+            _pill.RenderTransform = null;
+            var p = e.GetPosition(root);
+            Decide(p.X - _start.X, p.Y - _start.Y, (DateTime.Now - _startAt).TotalMilliseconds);
+            e.Handled = true;
+        };
+        root.LostMouseCapture += (_, _) => { _down = false; _pill.RenderTransform = null; };
+    }
+
+    void Decide(double dx, double dy, double ms)
+    {
+        if (Math.Abs(dx) > 70 && Math.Abs(dx) > Math.Abs(dy) * 1.3) { SwitchApp(dx > 0); return; }
+        if (dy > -25) return;                                      // a tap: nothing (like iPad)
+        if (ms < 280 && dy < -60) { _shell.GoHome(); return; }     // quick flick up
+        if (dy < -110) { _shell.ShowMissionControl(); return; }    // slow drag up and hold: app switcher
+        _shell.PeekDock();                                         // short swipe up: Dock
+    }
+
+    /// <summary>Swipe right → the app used before this one; swipe left → the one used longest ago (cycles).</summary>
+    static void SwitchApp(bool previous)
+    {
+        var apps = WindowTracker.GetAppWindows().Where(w => !w.Minimized)
+            .GroupBy(w => w.GroupKey).Select(g => g.First()).ToList();
+        if (apps.Count < 2) return;
+        var target = previous ? apps[1] : apps[^1];
+        WindowTracker.Activate(target.Hwnd);
+    }
+
+    public void Show()
+    {
+        var (b, _, scale) = Native.PrimaryMonitor();
+        _win.Left = b.Left / scale + (b.Width / scale - W) / 2;
+        _win.Top = b.Top / scale + b.Height / scale - H;
+        if (!_win.IsVisible) _win.Show();
+        WinChrome.ToTop(_win);
+    }
+
+    public void Hide() { if (_win.IsVisible) _win.Hide(); }
+    public void Close() => _win.Close();
+    public bool IsVisible => _win.IsVisible;
+}

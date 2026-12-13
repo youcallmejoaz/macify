@@ -142,9 +142,12 @@ public sealed class KeyboardHook : IDisposable
         bool passthrough = vk is VK_TAB or VK_ESCAPE or VK_RETURN or (>= 0x70 and <= 0x87) or VK_RMENU;
         if (passthrough)
         {
-            Native.Send(Native.Key(VK_MENU, false));
+            // Swallow this key and inject Alt + the key together, so Windows is guaranteed to see Alt first.
+            // (Letting the key through and injecting Alt from inside the hook can arrive in the wrong order:
+            // the first Alt+Tab then misfires.) After this, Alt is a real held Alt and everything passes natively.
+            Native.Send(Native.Key(VK_MENU, false), Native.Key((ushort)vk, false));
             _altPassedThrough = true; _altUsed = true;
-            return false;
+            return true;
         }
 
         _altUsed = true;
@@ -176,10 +179,10 @@ public sealed class KeyboardHook : IDisposable
             return true;
         }
 
-        // anything else: behave like a normal Alt chord
+        // anything else: behave like a normal Alt chord (same ordering fix as above)
         _swallowedKeys.Remove(vk);
-        Native.Send(Native.Key(VK_MENU, false));
+        Native.Send(Native.Key(VK_MENU, false), Native.Key((ushort)vk, false));
         _altPassedThrough = true;
-        return false;
+        return true;
     }
 }
