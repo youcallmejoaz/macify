@@ -1,6 +1,7 @@
 name: build
 on:
   push:
+    branches-ignore: [preview/tablet]
   workflow_dispatch:
 jobs:
   build:

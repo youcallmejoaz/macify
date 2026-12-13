@@ -1,0 +1,45 @@
+$ErrorActionPreference = 'Continue'
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class U {
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
+}
+"@
+$out = "shots"; New-Item -ItemType Directory -Force $out | Out-Null
+$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+"screen $($b.Width)x$($b.Height)" | Tee-Object "$out/info.txt"
+function Shot($name) {
+  Start-Sleep -Milliseconds 900
+  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+  $bmp.Save("$out/$name.png"); $g.Dispose(); $bmp.Dispose()
+}
+function Drag($x1, $y1, $x2, $y2, $ms) {
+  [U]::SetCursorPos($x1, $y1); Start-Sleep -Milliseconds 80
+  [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero)
+  $n = 12; for ($i = 1; $i -le $n; $i++) {
+    [U]::SetCursorPos([int]($x1 + ($x2 - $x1) * $i / $n), [int]($y1 + ($y2 - $y1) * $i / $n)); Start-Sleep -Milliseconds ([int]($ms / $n)) }
+  [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
+}
+function Tap($x, $y) { [U]::SetCursorPos($x, $y); [U]::mouse_event(2,0,0,0,[IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(4,0,0,0,[IntPtr]::Zero) }
+
+$dir = "$env:APPDATA\Macify"; New-Item -ItemType Directory -Force $dir | Out-Null
+'{"TabletUI":"On","StartAtLogin":false}' | Set-Content "$dir\settings.json"
+Shot "00-before"
+Start-Process dist\Macify.exe -ArgumentList '--portable','--startup'
+Start-Sleep 20; Shot "01-home"
+$cx = [int]($b.Width / 2); $h = $b.Height
+Drag ($cx + 300) ($h / 2) ($cx - 300) ($h / 2) 250; Shot "02-home-page-swipe"
+Start-Process notepad; Start-Sleep 4; Shot "03-app-open"
+Drag $cx ($h - 8) $cx ($h - 80) 400; Shot "04-short-swipe-dock"
+Start-Sleep 5
+Drag $cx ($h - 8) $cx ($h - 300) 150; Shot "05-flick-home"
+Start-Process mspaint; Start-Sleep 4
+Start-Process notepad; Start-Sleep 3; Shot "06-two-apps"
+Drag $cx ($h - 8) $cx ($h - 260) 900; Start-Sleep 1; Shot "07-swipe-hold-mission-control"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+Tap ($b.Width - 60) 12; Shot "08-status-right-tap"
+Tap ($b.Width - 60) 12; Tap 60 12; Shot "09-status-left-tap"
+Copy-Item "$dir\macify.log" "$out\macify.log" -ErrorAction SilentlyContinue
