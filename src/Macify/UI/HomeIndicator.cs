@@ -26,6 +26,8 @@ public sealed class HomeIndicator
     Point _start;
     DateTime _startAt;
     bool _down;
+    Point _lastMove;
+    DateTime _lastMoveAt;
     bool _darkPill;
     readonly DispatcherTimer _contrast;
 
@@ -53,7 +55,7 @@ public sealed class HomeIndicator
         // down the (invisible) indicator grows to cover the screen: the whole swipe stays ours.
         root.MouseLeftButtonDown += (_, e) =>
         {
-            _down = true; _start = Cursor(); _startAt = DateTime.Now;
+            _down = true; _start = _lastMove = Cursor(); _startAt = _lastMoveAt = DateTime.Now;
             var (b, _, scale) = Native.PrimaryMonitor();
             _win.Left = b.Left / scale; _win.Width = b.Width / scale; _win.Top = b.Top / scale; _win.Height = b.Height / scale;
             root.CaptureMouse(); e.Handled = true;
@@ -61,7 +63,9 @@ public sealed class HomeIndicator
         root.MouseMove += (_, e) =>
         {
             if (!_down) return;
-            double dy = Cursor().Y - _start.Y;
+            var c = Cursor();
+            if ((c - _lastMove).Length > 6) { _lastMove = c; _lastMoveAt = DateTime.Now; } // still travelling
+            double dy = c.Y - _start.Y;
             _pill.RenderTransform = new TranslateTransform(0, Math.Clamp(dy * 0.25, -14, 0)); // pill follows the finger a little
         };
         root.MouseLeftButtonUp += (_, e) =>
@@ -84,7 +88,7 @@ public sealed class HomeIndicator
     {
         _down = false;
         var p = Cursor();
-        double dx = p.X - _start.X, dy = p.Y - _start.Y, ms = (DateTime.Now - _startAt).TotalMilliseconds;
+        double dx = p.X - _start.X, dy = p.Y - _start.Y, ms = (DateTime.Now - _lastMoveAt).TotalMilliseconds; // how long the finger rested before lifting
         _pill.RenderTransform = null;
         Mouse.Capture(null);
         Place();
@@ -133,10 +137,12 @@ public sealed class HomeIndicator
     void Decide(double dx, double dy, double ms)
     {
         if (Math.Abs(dx) > 70 && Math.Abs(dx) > Math.Abs(dy) * 1.3) { SwitchApp(dx > 0); return; }
-        if (dy > -25) return;                                      // a tap: nothing (like iPad)
-        if (ms < 280 && dy < -60) { _shell.GoHome(); return; }     // quick flick up
-        if (dy < -110) { _shell.ShowMissionControl(); return; }    // slow drag up and hold: app switcher
-        _shell.PeekDock();                                         // short swipe up: Dock
+        // iPadOS rules: lift while still moving = home; rest the finger first = app switcher (far) or Dock (short)
+        if (dy > -25) return;                                      // a tap: nothing
+        bool rested = ms > 180;
+        if (!rested && dy < -100) { _shell.GoHome(); return; }
+        if (rested && dy < -110) { _shell.ShowMissionControl(); return; }
+        _shell.PeekDock();
     }
 
     /// <summary>Swipe right → the app used before this one; swipe left → the one used longest ago (cycles).</summary>

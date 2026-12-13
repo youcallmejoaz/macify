@@ -250,7 +250,7 @@ public sealed class MissionControlWindow : Window
     void CloseCard(Item it)
     {
         var start = DateTime.Now; double from = _dragY;
-        var t = new DispatcherTimer(TimeSpan.FromMilliseconds(12), DispatcherPriority.Render, null, Dispatcher);
+        var t = new DispatcherTimer(DispatcherPriority.Render, Dispatcher) { Interval = TimeSpan.FromMilliseconds(12) };
         t.Tick += (_, _) =>
         {
             double k = Math.Min(1, (DateTime.Now - start).TotalMilliseconds / 160.0);

@@ -214,6 +214,7 @@ public sealed class MenuBar
             _grid.Effect = null;
             _grid.SetResourceReference(Panel.BackgroundProperty, "PanelTint");
             _grid.SetResourceReference(TextElement.ForegroundProperty, "Fg");
+            _grid.Resources.Remove("Fg");
             if (h != IntPtr.Zero) Backdrop.SetAccent(h, Theme.BarGradient);
         }
     }
@@ -232,7 +233,7 @@ public sealed class MenuBar
             _tintState = 0;
             if (h != IntPtr.Zero) Backdrop.Disable(h);
             _grid.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); // clear, still touchable
-            _grid.SetValue(TextElement.ForegroundProperty, Brushes.White);
+            _grid.Resources["Fg"] = Brushes.White; // every label and icon in the bar reads its colour from "Fg"
             _grid.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 6, ShadowDepth = 0, Opacity = 0.45 };
             return;
         }
@@ -259,7 +260,7 @@ public sealed class MenuBar
         var col = Color.FromRgb((byte)(r / n), (byte)(g / n), (byte)(bl / n));
         _grid.Background = new SolidColorBrush(col);
         double lum = 0.2126 * col.R + 0.7152 * col.G + 0.0722 * col.B;
-        _grid.SetValue(TextElement.ForegroundProperty, lum > 150 ? Brushes.Black : Brushes.White);
+        _grid.Resources["Fg"] = lum > 150 ? Brushes.Black : Brushes.White;
         _grid.Effect = null;
     }
 
