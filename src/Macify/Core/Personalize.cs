@@ -17,7 +17,7 @@ public static class Personalize
 
     public static void Start()
     {
-        _timer ??= new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => Tick(), Dispatcher.CurrentDispatcher);
+        _timer ??= new DispatcherTimer(TimeSpan.FromSeconds(60), DispatcherPriority.ApplicationIdle, (_, _) => Tick(), Dispatcher.CurrentDispatcher);
         _timer.Start();
         Apply();
     }

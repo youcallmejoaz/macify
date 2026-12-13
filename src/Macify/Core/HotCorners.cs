@@ -30,7 +30,7 @@ public sealed class HotCorners
 
     public HotCorners()
     {
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(60), DispatcherPriority.Background, (_, _) => Tick(), Dispatcher.CurrentDispatcher);
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => Tick(), Dispatcher.CurrentDispatcher);
     }
 
     public void Update()

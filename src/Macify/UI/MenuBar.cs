@@ -59,10 +59,6 @@ public sealed class MenuBar
         _left.Children.Add(winBtn);
 
         // ---- right side (left → right)
-        var tray = Ui.Plain(Ui.Glyph("", 11), Taskbar.PeekTray, new Thickness(7, 0, 7, 0));
-        tray.ToolTip = "Show tray icons";
-        _right.Children.Add(tray);
-
         _batterySlot = new ContentControl();
         var batBtn = Ui.Plain(_batterySlot, () => AppCatalog.Open("ms-settings:batterysaver"), new Thickness(7, 0, 7, 0));
         _right.Children.Add(batBtn);
@@ -85,8 +81,13 @@ public sealed class MenuBar
         _appBar = new AppBar(_win, Native.ABE_TOP);
         _appBar.FullscreenChanged += fs => _shell.OnFullscreenHint(fs);
 
-        _clockTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => UpdateClock(), _win.Dispatcher);
-        _statusTimer = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, (_, _) => UpdateStatus(), _win.Dispatcher);
+        // The clock wakes up once a minute (once a second only when seconds are shown).
+        _clockTimer = new DispatcherTimer(DispatcherPriority.Background, _win.Dispatcher);
+        _clockTimer.Tick += (_, _) => { UpdateClock(); ScheduleClock(); };
+        // Battery / network: slow poll, plus an immediate update when Windows reports a change.
+        _statusTimer = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.ApplicationIdle, (_, _) => UpdateStatus(), _win.Dispatcher);
+        Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged += _ => _win.Dispatcher.BeginInvoke(UpdateStatus);
+        Microsoft.Win32.SystemEvents.PowerModeChanged += (_, _) => _win.Dispatcher.BeginInvoke(UpdateStatus);
     }
 
     static void TextElementFont(FrameworkElement e)
@@ -105,12 +106,12 @@ public sealed class MenuBar
         _win.Show();
         _appBar.Register((int)Math.Ceiling(HeightDip * scale));
         UpdateClock(); UpdateStatus();
-        _clockTimer.Start(); _statusTimer.Start();
+        ScheduleClock(); _statusTimer.Start();
     }
 
     public void Hide()
     {
-        _clockTimer.Stop(); _statusTimer.Stop();
+        _clockTimer.Stop(); _statusTimer.Stop(); _lastStatus = "";
         _appBar.Unregister();
         _win.Hide();
     }
@@ -129,17 +130,26 @@ public sealed class MenuBar
     public void OnForegroundChanged()
     {
         IntPtr h = WindowTracker.LastExternalForeground;
+        if (h == _appHwnd && h != IntPtr.Zero) return;
         _appHwnd = h;
-        if (h == IntPtr.Zero) { _appName.Text = "File Explorer"; return; }
-        var w = WindowTracker.Describe(h);
-        if (w == null) return;
-        string name;
-        if (w.ExePath.EndsWith("explorer.exe", StringComparison.OrdinalIgnoreCase)) name = "File Explorer";
-        else if (w.ExePath.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) && w.Aumid != null)
-            name = AppCatalog.FindByAumid(w.Aumid)?.Name ?? WindowTracker.FriendlyName(w.ExePath, w.Title);
-        else name = AppCatalog.FindByExe(w.ExePath)?.Name ?? WindowTracker.FriendlyName(w.ExePath, w.Title);
-        _appName.Text = name;
+        string name = "File Explorer";
+        if (h != IntPtr.Zero && WindowTracker.Describe(h) is { } w) name = WindowTracker.AppName(w);
+        if (_appName.Text != name) _appName.Text = name;
     }
+
+    void ScheduleClock()
+    {
+        var now = DateTime.Now;
+        _clockTimer.Interval = Settings.Current.ClockSeconds
+            ? TimeSpan.FromMilliseconds(1005 - now.Millisecond)
+            : TimeSpan.FromMilliseconds((60 - now.Second) * 1000 - now.Millisecond + 20);
+        _clockTimer.Start();
+    }
+
+    /// <summary>Settings changed (clock format etc.).</summary>
+    public void Reload() { if (_win.IsVisible) { _lastStatus = ""; UpdateClock(); UpdateStatus(); ScheduleClock(); } }
+
+    string _lastClock = "", _lastStatus = "";
 
     void UpdateClock()
     {
@@ -147,12 +157,17 @@ public sealed class MenuBar
         var now = DateTime.Now;
         string time = s.Clock24h ? now.ToString(s.ClockSeconds ? "HH:mm:ss" : "HH:mm", CultureInfo.CurrentCulture)
                                  : now.ToString(s.ClockSeconds ? "h:mm:ss tt" : "h:mm tt", CultureInfo.CurrentCulture);
-        _clock.Text = s.ClockShowDate ? now.ToString("ddd d MMM", CultureInfo.CurrentCulture) + "   " + time : time;
+        string text = s.ClockShowDate ? now.ToString("ddd d MMM", CultureInfo.CurrentCulture) + "   " + time : time;
+        if (text != _lastClock) { _clock.Text = text; _lastClock = text; }
     }
 
     void UpdateStatus()
     {
         var (pct, charging, _) = Battery.Get();
+        var net = NetStatus.Get();
+        string sig = $"{pct}|{charging}|{Settings.Current.BatteryPercent}|{net.kind}|{net.name}|{net.bars}";
+        if (sig == _lastStatus) return;
+        _lastStatus = sig;
         if (pct < 0) _batterySlot.Visibility = Visibility.Collapsed;
         else
         {
@@ -163,7 +178,7 @@ public sealed class MenuBar
             _batterySlot.Visibility = Visibility.Visible;
             ((FrameworkElement)_batterySlot.Parent).ToolTip = $"Battery {pct}%{(charging ? " · charging" : "")}";
         }
-        var (kind, name, bars) = NetStatus.Get();
+        var (kind, name, bars) = net;
         var glyph = kind switch
         {
             NetStatus.Kind.Ethernet => Ui.Glyph("", 14),
@@ -253,7 +268,7 @@ public sealed class MenuBar
     {
         if (!Native.GetWindowRect(h, out var r)) return;
         if (Native.IsZoomed(h)) return;
-        var (_, work, _) = Native.PrimaryMonitor();
+        var (_, work, _) = Native.QueryPrimaryMonitor();
         int x = work.Left + (work.Width - r.Width) / 2, y = work.Top + (work.Height - r.Height) / 2;
         Native.SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
     }

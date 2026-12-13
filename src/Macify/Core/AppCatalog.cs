@@ -23,27 +23,51 @@ public sealed class CatalogApp
 public static class AppCatalog
 {
     static List<CatalogApp> _apps = new();
+    static Dictionary<string, CatalogApp> _byExe = new(StringComparer.OrdinalIgnoreCase);
+    static Dictionary<string, CatalogApp> _byId = new(StringComparer.OrdinalIgnoreCase);
+    static bool _loading;
+    public static event Action? Loaded;
     static DateTime _loaded = DateTime.MinValue;
     public static IReadOnlyList<CatalogApp> Apps => _apps;
 
+    public static bool IsLoaded => _loaded != DateTime.MinValue;
+
+    /// <summary>Reads the Start-menu app list on a low-priority background thread.</summary>
     public static Task RefreshAsync()
     {
         var tcs = new TaskCompletionSource();
+        if (_loading) { tcs.TrySetResult(); return tcs.Task; }
+        _loading = true;
         var t = new System.Threading.Thread(() =>
         {
-            try { _apps = Enumerate(); _loaded = DateTime.Now; }
+            try
+            {
+                var apps = Enumerate();
+                var byExe = new Dictionary<string, CatalogApp>(StringComparer.OrdinalIgnoreCase);
+                var byId = new Dictionary<string, CatalogApp>(StringComparer.OrdinalIgnoreCase);
+                foreach (var a in apps)
+                {
+                    if (a.ExePath != null) byExe.TryAdd(a.ExePath, a);
+                    byId.TryAdd(a.Id, a);
+                }
+                _apps = apps; _byExe = byExe; _byId = byId;
+                _loaded = DateTime.Now;
+            }
             catch (Exception ex) { Log.Error("app catalog", ex); }
+            _loading = false;
             tcs.TrySetResult();
+            try { System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Loaded?.Invoke()); } catch { }
         });
         t.SetApartmentState(System.Threading.ApartmentState.STA);
         t.IsBackground = true;
+        t.Priority = System.Threading.ThreadPriority.BelowNormal;
         t.Start();
         return tcs.Task;
     }
 
     public static void RefreshIfStale()
     {
-        if ((DateTime.Now - _loaded).TotalMinutes > 5) _ = RefreshAsync();
+        if ((DateTime.Now - _loaded).TotalMinutes > 10) _ = RefreshAsync();
     }
 
     static List<CatalogApp> Enumerate()
@@ -93,11 +117,9 @@ public static class AppCatalog
         catch { return null; }
     }
 
-    public static CatalogApp? FindByExe(string exe) =>
-        _apps.FirstOrDefault(a => a.ExePath != null && a.ExePath.Equals(exe, StringComparison.OrdinalIgnoreCase));
+    public static CatalogApp? FindByExe(string exe) => exe != null && _byExe.TryGetValue(exe, out var a) ? a : null;
 
-    public static CatalogApp? FindByAumid(string aumid) =>
-        _apps.FirstOrDefault(a => a.Id.Equals(aumid, StringComparison.OrdinalIgnoreCase));
+    public static CatalogApp? FindByAumid(string aumid) => aumid != null && _byId.TryGetValue(aumid, out var a) ? a : null;
 
     public static void Launch(string target, string? args = null)
     {

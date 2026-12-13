@@ -74,7 +74,7 @@ public sealed class SpotlightWindow : Window
         WinChrome.MakeShellWindow(this, noActivate: false);
 
         var frame = new Border { CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(0.8) };
-        frame.SetResourceReference(Border.BackgroundProperty, "PanelTint");
+        frame.SetResourceReference(Border.BackgroundProperty, "PanelBg");
         frame.SetResourceReference(Border.BorderBrushProperty, "PanelBorder");
         frame.SetResourceReference(TextElement.FontFamilyProperty, "MacFont");
         frame.SetResourceReference(TextElement.ForegroundProperty, "Fg");
@@ -105,7 +105,6 @@ public sealed class SpotlightWindow : Window
         _resultsHost.SetResourceReference(Border.BorderBrushProperty, "Separator");
         root.Children.Add(_resultsHost);
 
-        Backdrop.Attach(this, () => Theme.PanelGradient, 14);
         _box.TextChanged += (_, _) => Search();
         PreviewKeyDown += OnKey;
         Deactivated += (_, _) => HideSpotlight();

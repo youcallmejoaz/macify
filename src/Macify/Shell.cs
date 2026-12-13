@@ -25,7 +25,7 @@ public sealed class Shell
     HwndSource? _hotkeyWindow;
     bool _spotlightHotkeyRegistered;
     Native.WinEventProc? _winEventProc;
-    IntPtr _winEventHook;
+    IntPtr _winEventHook, _winEventHook2, _winEventHook3;
     string _personalizeSignature = "";
     bool _fullscreen;
     bool _quitting;
@@ -35,13 +35,14 @@ public sealed class Shell
     public Shell()
     {
         Current = this;
-        _watch = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => CheckFullscreen(), Dispatcher.CurrentDispatcher);
+        // slow fallback only: the foreground hook does the real work
+        _watch = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.ApplicationIdle, (_, _) => CheckFullscreen(), Dispatcher.CurrentDispatcher);
     }
 
     public async void Start()
     {
         Theme.Init();
-        await AppCatalog.RefreshAsync();
+        await System.Threading.Tasks.Task.Yield();
 
         // message-only window for RegisterHotKey
         _hotkeyWindow = new HwndSource(new HwndSourceParameters("MacifyHotkeys") { ParentWindow = new IntPtr(-3), Width = 0, Height = 0 });
@@ -51,8 +52,17 @@ public sealed class Shell
         _keys.Start();
         _corners.Triggered += RunAction;
 
-        _winEventProc = (_, _, hwnd, _, _, _, _) => OnForeground(hwnd);
-        _winEventHook = Native.SetWinEventHook(Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventProc, 0, 0, Native.WINEVENT_OUTOFCONTEXT);
+        _winEventProc = OnWinEvent;
+        const uint flags = Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS;
+        _winEventHook = Native.SetWinEventHook(Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventProc, 0, 0, flags);
+        _winEventHook2 = Native.SetWinEventHook(Native.EVENT_SYSTEM_MINIMIZESTART, Native.EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, _winEventProc, 0, 0, flags);
+        _winEventHook3 = Native.SetWinEventHook(Native.EVENT_OBJECT_DESTROY, Native.EVENT_OBJECT_HIDE, IntPtr.Zero, _winEventProc, 0, 0, flags);
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+
+        // the app catalog (names/icons for Store apps, Launchpad, Spotlight) is heavy: load it once things are idle
+        var late = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromSeconds(8) };
+        late.Tick += (_, _) => { late.Stop(); _ = AppCatalog.RefreshAsync(); };
+        late.Start();
 
         Settings.Changed += Apply;
         Apply();
@@ -72,7 +82,12 @@ public sealed class Shell
             Personalize.SetStartAtLogin(s.StartAtLogin);
 
             // menu bar first so the Dock's work-area maths sees it
-            if (s.MenuBarEnabled) { _menuBar ??= new MenuBar(this); if (!_menuBar.IsVisible) _menuBar.Show(); }
+            if (s.MenuBarEnabled)
+            {
+                if (_menuBar == null) { _menuBar = new MenuBar(this); _menuBar.Show(); }
+                else if (!_menuBar.IsVisible) _menuBar.Show();
+                else _menuBar.Reload();
+            }
             else _menuBar?.Hide();
 
             if (s.DockEnabled)
@@ -118,15 +133,31 @@ public sealed class Shell
     }
 
     // ------------------------------------------------------------------ foreground & full screen
-    DispatcherOperation? _pendingDockRefresh;
+    void OnWinEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
+    {
+        if (_quitting) return;
+        if (ev == Native.EVENT_SYSTEM_FOREGROUND) { OnForeground(hwnd); return; }
+        if (ev == Native.EVENT_SYSTEM_MINIMIZESTART || ev == Native.EVENT_SYSTEM_MINIMIZEEND) { _dock?.RequestRefresh(); return; }
+        // show/hide/destroy fire for every object in the system: keep only real top-level windows
+        if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero) return;
+        if (ev != Native.EVENT_OBJECT_DESTROY && Native.GetAncestor(hwnd, 2 /*GA_ROOT*/) != hwnd) return;
+        if (ev == Native.EVENT_OBJECT_SHOW && Settings.Current.HideTaskbar && Native.GetClass(hwnd) == "Shell_TrayWnd") Taskbar.Enforce();
+        _dock?.RequestRefresh();
+    }
+
+    void OnDisplayChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(() =>
+    {
+        Native.InvalidateMonitors();
+        _menuBar?.Reload();
+        _dock?.Reload();
+    }, DispatcherPriority.Background);
 
     void OnForeground(IntPtr hwnd)
     {
         WindowTracker.NoteForeground(hwnd);
         _menuBar?.OnForegroundChanged();
         CheckFullscreen();
-        if (_pendingDockRefresh == null || _pendingDockRefresh.Status == DispatcherOperationStatus.Completed)
-            _pendingDockRefresh = Application.Current.Dispatcher.BeginInvoke(() => _dock?.Refresh(), DispatcherPriority.Background);
+        _dock?.RequestRefresh();
     }
 
     public void OnFullscreenHint(bool fullscreen) => CheckFullscreen();
@@ -220,7 +251,8 @@ public sealed class Shell
         _quitting = true;
         _watch.Stop();
         _keys.Dispose();
-        if (_winEventHook != IntPtr.Zero) Native.UnhookWinEvent(_winEventHook);
+        foreach (var h in new[] { _winEventHook, _winEventHook2, _winEventHook3 }) if (h != IntPtr.Zero) Native.UnhookWinEvent(h);
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         RestoreSystem();
         try { _dock?.Close(); } catch { }
         try { _menuBar?.Close(); } catch { }

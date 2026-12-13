@@ -1,6 +1,5 @@
 using System;
 using System.Runtime.InteropServices;
-using System.Threading.Tasks;
 using System.Windows.Threading;
 
 namespace Macify.Core;
@@ -10,7 +9,6 @@ public static class Taskbar
 {
     static DispatcherTimer? _timer;
     static bool _hidden;
-    static DateTime _peekUntil = DateTime.MinValue;
 
     static Native.APPBARDATA Abd(IntPtr h) => new() { cbSize = Marshal.SizeOf<Native.APPBARDATA>(), hWnd = h };
 
@@ -30,7 +28,9 @@ public static class Taskbar
         Native.SHAppBarMessage(Native.ABM_SETSTATE, ref abd);
         SetVisible(false);
         _hidden = true;
-        _timer ??= new DispatcherTimer(TimeSpan.FromSeconds(1.5), DispatcherPriority.Background, (_, _) => Enforce(), Dispatcher.CurrentDispatcher);
+        // Explorer re-shows the taskbar after Start closes or Explorer restarts. Shell calls Enforce() when a
+        // window is shown; this slow timer is only a safety net.
+        _timer ??= new DispatcherTimer(TimeSpan.FromSeconds(4), DispatcherPriority.ApplicationIdle, (_, _) => Enforce(), Dispatcher.CurrentDispatcher);
         _timer.Start();
     }
 
@@ -63,25 +63,14 @@ public static class Taskbar
     }
 
     /// <summary>Explorer re-shows the taskbar after Start opens or Explorer restarts; put it back unless the user is using it.</summary>
-    static void Enforce()
+    public static void Enforce()
     {
-        if (!_hidden || DateTime.Now < _peekUntil) return;
+        if (!_hidden) return;
         IntPtr fg = Native.GetForegroundWindow();
         string cls = fg == IntPtr.Zero ? "" : Native.GetClass(fg);
         if (cls is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "Windows.UI.Core.CoreWindow" or "NotifyIconOverflowWindow"
             or "TopLevelWindowForOverflowXamlIsland" or "Xaml_WindowedPopupClass" or "XamlExplorerHostIslandWindow") return;
         IntPtr tray = Tray;
         if (tray != IntPtr.Zero && Native.IsWindowVisible(tray)) SetVisible(false);
-    }
-
-    /// <summary>Temporarily show the taskbar with keyboard focus in the system tray (Win+B) so tray icons stay reachable.</summary>
-    public static async void PeekTray()
-    {
-        _peekUntil = DateTime.Now.AddSeconds(8);
-        SetVisible(true);
-        await Task.Delay(60);
-        Native.Chord(0x5B /*LWin*/, 0x42 /*B*/);
-        await Task.Delay(150);
-        Native.Send(Native.Key(0x0D, false), Native.Key(0x0D, true)); // Enter opens the overflow flyout
     }
 }

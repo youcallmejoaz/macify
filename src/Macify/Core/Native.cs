@@ -61,6 +61,7 @@ internal static class Native
     [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr GetDesktopWindow();
 
     // ---- monitors / DPI ----
@@ -226,7 +227,15 @@ internal static class Native
     }
 
     /// <summary>Primary monitor bounds and work area in physical pixels.</summary>
-    public static (RECT bounds, RECT work, double scale) PrimaryMonitor()
+    static (RECT, RECT, double)? _primary;
+
+    /// <summary>Call when displays change (resolution, scaling, monitors plugged in).</summary>
+    public static void InvalidateMonitors() => _primary = null;
+
+    /// <summary>Primary monitor bounds, work area and DPI scale (cached; see InvalidateMonitors).</summary>
+    public static (RECT bounds, RECT work, double scale) PrimaryMonitor() => _primary ??= QueryPrimaryMonitor();
+
+    public static (RECT bounds, RECT work, double scale) QueryPrimaryMonitor()
     {
         IntPtr mon = MonitorFromPoint(new POINT { X = 0, Y = 0 }, MONITOR_DEFAULTTOPRIMARY);
         var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };

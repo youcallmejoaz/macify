@@ -45,12 +45,15 @@ public sealed class NotificationService
     bool _primed;
 
     public string Status { get; private set; } = "Not started";
-    public bool Running => _poll.IsEnabled;
+    public bool Running => _poll.IsEnabled || _safety.IsEnabled;
+    bool _eventDriven;
+    readonly DispatcherTimer _safety;
     public event Action? ListChanged;
 
     public NotificationService()
     {
-        _poll = new DispatcherTimer(TimeSpan.FromMilliseconds(900), DispatcherPriority.Background, async (_, _) => await Poll(), Dispatcher.CurrentDispatcher);
+        _safety = new DispatcherTimer(TimeSpan.FromSeconds(20), DispatcherPriority.ApplicationIdle, async (_, _) => await Poll(), Dispatcher.CurrentDispatcher);
+        _poll = new DispatcherTimer(TimeSpan.FromMilliseconds(1500), DispatcherPriority.Background, async (_, _) => await Poll(), Dispatcher.CurrentDispatcher);
     }
 
     public async Task Start()
@@ -68,7 +71,19 @@ public sealed class NotificationService
             Status = "Running";
             SuppressWindowsBanners();
             _primed = false;
-            _poll.Start();
+            await Poll();
+            // Push notifications when Windows allows it (no polling at all); otherwise poll every 1.5 s.
+            try
+            {
+                if (!_eventDriven)
+                {
+                    var d = Dispatcher.CurrentDispatcher;
+                    _listener.NotificationChanged += (_, _) => d.BeginInvoke(async () => await Poll());
+                    _eventDriven = true;
+                }
+                _safety.Start();
+            }
+            catch { _poll.Start(); }
         }
         catch (Exception ex)
         {
@@ -80,6 +95,7 @@ public sealed class NotificationService
     public void Stop()
     {
         _poll.Stop();
+        _safety.Stop();
         RestoreWindowsBanners();
         foreach (var b in _banners.ToList()) b.Close();
         _banners.Clear();
@@ -326,26 +342,12 @@ public sealed class BannerWindow : Window
         host.Children.Add(frame);
         host.Children.Add(close);
         Content = host;
-        Backdrop.Attach(this, () => Theme.PanelGradient, 0);
 
         host.MouseEnter += (_, _) => { close.Visibility = Visibility.Visible; _timer.Stop(); };
         host.MouseLeave += (_, _) => { close.Visibility = Visibility.Hidden; _timer.Start(); };
         frame.MouseLeftButtonUp += (_, _) => { _svc.OpenApp(_n); Dismiss(); };
 
         _timer = new DispatcherTimer(TimeSpan.FromSeconds(Math.Max(2, Settings.Current.BannerSeconds)), DispatcherPriority.Normal, (_, _) => Dismiss(), Dispatcher);
-        SizeChanged += (_, _) => ClipToFrame(frame);
-    }
-
-    void ClipToFrame(Border frame)
-    {
-        // blur only behind the rounded card, not the 6px margin used for the close button
-        var src = PresentationSource.FromVisual(this);
-        if (src == null) return;
-        double s = src.CompositionTarget.TransformToDevice.M11;
-        IntPtr h = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-        int r = (int)(32 * s);
-        IntPtr rgn = Native.CreateRoundRectRgn((int)(6 * s), (int)(6 * s), (int)((ActualWidth - 6) * s) + 1, (int)((ActualHeight - 6) * s) + 1, r, r);
-        Native.SetWindowRgn(h, rgn, true);
     }
 
     public void ShowBanner()

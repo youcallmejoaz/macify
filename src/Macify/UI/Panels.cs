@@ -26,12 +26,11 @@ public abstract class PanelWindow : Window
         SizeToContent = SizeToContent.Height;
         WinChrome.MakeShellWindow(this, noActivate: false);
         Frame = new Border { CornerRadius = new CornerRadius(radius), BorderThickness = new Thickness(0.8), Padding = new Thickness(10) };
-        Frame.SetResourceReference(Border.BackgroundProperty, "PanelTint");
+        Frame.SetResourceReference(Border.BackgroundProperty, "PanelBg");
         Frame.SetResourceReference(Border.BorderBrushProperty, "PanelBorder");
         Frame.SetResourceReference(TextElement.FontFamilyProperty, "MacFont");
         Frame.SetResourceReference(TextElement.ForegroundProperty, "Fg");
         Content = Frame;
-        Backdrop.Attach(this, () => Theme.PanelGradient, radius);
         Deactivated += (_, _) => HidePanel();
         KeyDown += (_, e) => { if (e.Key == Key.Escape) HidePanel(); };
     }

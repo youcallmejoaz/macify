@@ -30,7 +30,10 @@ public sealed class Settings
     public double DockIconSize { get; set; } = 48;
     public bool DockMagnify { get; set; } = true;
     public double DockMagnification { get; set; } = 1.7;
-    public bool DockAutoHide { get; set; } = false;
+    /// <summary>Smart = hide while the front window is maximised or overlaps it; Reserve = windows stop above it; AutoHide.</summary>
+    public string DockMode { get; set; } = "Smart";
+    /// <summary>Old setting, migrated to DockMode.</summary>
+    public bool? DockAutoHide { get; set; }
     public bool DockShowTrash { get; set; } = true;
     public bool DockShowRecents { get; set; } = true;
     public List<DockItem>? Pinned { get; set; }
@@ -95,6 +98,8 @@ public sealed class Settings
         {
             if (File.Exists(FilePath))
                 Current = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Opts) ?? new Settings();
+            if (Current.DockAutoHide == true) Current.DockMode = "AutoHide";
+            Current.DockAutoHide = null;
         }
         catch (Exception ex) { Log.Error("settings load", ex); Current = new Settings(); }
     }

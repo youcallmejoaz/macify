@@ -6,7 +6,7 @@ Gives Windows 10/11 the look and feel of macOS without replacing Windows. Everyt
 
 | Feature | Notes |
 |---|---|
-| **Dock** | Magnification, running dots, bounce on launch, right-click menu (windows, Keep in Dock, Hide, Quit), drag to reorder, drag up to remove, drop an .exe or shortcut to add, Downloads and Recycle Bin, auto-hide |
+| **Dock** | Magnification, running dots, bounce on launch, right-click menu (windows, Keep in Dock, Hide, Quit), drag to reorder, drag up to remove, drop an .exe or shortcut to add, Downloads and Recycle Bin. **Smart** mode (default) hides it when a window is maximised or covers it, so maximised apps fill the screen; push the pointer to the bottom edge to bring it back. Also *Always show* and *Auto-hide* |
 | **Menu bar** | Logo menu (About This PC, Sleep, Restart, Shut Down, Lock, Log Out), active app name with Hide/Quit, Window menu, battery, Wi-Fi, Spotlight, Control Centre, clock |
 | **Control Centre** | Wi-Fi, Bluetooth, Screen Mirroring, Focus, Dark Mode, display brightness, volume, Now Playing |
 | **Notification Centre** | Click the clock: date, calendar, notification list |
@@ -19,7 +19,7 @@ Gives Windows 10/11 the look and feel of macOS without replacing Windows. Everyt
 | **Wallpaper** | Changes with the time of day from a folder of images |
 | **Cursors and sounds** | Applies a cursor or sound pack from a folder |
 | **Quick Look** | Spacebar preview in File Explorer through the free QuickLook app (one-click install) |
-| **Hidden taskbar** | The ⌃ button in the menu bar shows the tray icons |
+| **Hidden taskbar** | The taskbar stays hidden. Tray icons aren't reachable while it is (Win+B, then Enter, opens the tray) |
 
 ## Run
 
@@ -39,3 +39,7 @@ dotnet publish src/Macify/Macify.csproj -c Release -o dist
 ```
 
 GitHub Actions also builds it on every push (see `.github/workflows/build.yml`).
+
+## Performance
+
+Built to run at login: event-driven (no busy polling), the app catalog loads about 8 s after start at idle priority, there's no real blur on large windows, and the exe is ReadyToRun-compiled and uncompressed for a fast cold start. Expect roughly 0% CPU when idle.

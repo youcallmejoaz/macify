@@ -212,7 +212,7 @@ public sealed class SettingsWindow : Window
         Group();
         Toggle("Open Macify at login", s => s.StartAtLogin, (s, v) => s.StartAtLogin = v);
         Toggle("Hide the Windows taskbar", s => s.HideTaskbar, (s, v) => s.HideTaskbar = v,
-            "The Dock and menu bar replace it. Tray icons stay reachable from the ⌃ button in the menu bar.");
+            "The Dock and menu bar replace it. Tray icons (OneDrive, Discord…) aren't reachable while it's hidden; press Win+B then Enter, or turn this off.");
         Group("Restore");
         Row("Put everything back the way Windows had it", Ui.MacButton("Restore Windows defaults", () =>
         {
@@ -245,7 +245,10 @@ public sealed class SettingsWindow : Window
         SliderRow("Size", 32, 80, s => s.DockIconSize, (s, v) => s.DockIconSize = Math.Round(v), "{0:0}");
         Toggle("Magnification", s => s.DockMagnify, (s, v) => s.DockMagnify = v);
         SliderRow("Magnification amount", 1.2, 2.2, s => s.DockMagnification, (s, v) => s.DockMagnification = Math.Round(v, 2), "{0:0.0}×");
-        Toggle("Automatically hide and show the Dock", s => s.DockAutoHide, (s, v) => s.DockAutoHide = v);
+        Choice("Dock behaviour", new[] { "Smart", "Reserve", "AutoHide" },
+            v => v switch { "Reserve" => "Always show (windows stop above it)", "AutoHide" => "Automatically hide and show", _ => "Smart (hide when a window covers it)" },
+            s => s.DockMode, (s, v) => s.DockMode = v,
+            "Smart lets maximised apps fill the whole screen; push the pointer to the bottom edge to bring the Dock back.");
         Toggle("Show Downloads", s => s.DockShowRecents, (s, v) => s.DockShowRecents = v);
         Toggle("Show Recycle Bin", s => s.DockShowTrash, (s, v) => s.DockShowTrash = v);
 

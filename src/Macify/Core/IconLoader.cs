@@ -22,7 +22,7 @@ public static class IconLoader
     const int SIIGBF_BIGGERSIZEOK = 0x1, SIIGBF_ICONONLY = 0x4;
 
     /// <summary>parsingName: a file path, or "shell:AppsFolder\AUMID".</summary>
-    public static ImageSource? Get(string parsingName, int size = 256, bool thumbnail = false)
+    public static ImageSource? Get(string parsingName, int size = 64, bool thumbnail = false)
     {
         if (string.IsNullOrWhiteSpace(parsingName)) return null;
         string key = parsingName + "|" + size + "|" + thumbnail;
@@ -81,12 +81,12 @@ public static class IconLoader
             if (k.StartsWith(parsingName + "|", StringComparison.OrdinalIgnoreCase)) Cache.TryRemove(k, out _);
     }
 
-    public static ImageSource? ForApp(string? exePath, string? aumid, string? launch)
+    public static ImageSource? ForApp(string? exePath, string? aumid, string? launch, int size = 128)
     {
-        if (!string.IsNullOrEmpty(aumid)) { var a = Get(@"shell:AppsFolder\" + aumid); if (a != null) return a; }
+        if (!string.IsNullOrEmpty(aumid)) { var a = Get(@"shell:AppsFolder\" + aumid, size); if (a != null) return a; }
         if (!string.IsNullOrEmpty(exePath) && !exePath.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase))
-        { var e = Get(exePath); if (e != null) return e; }
-        if (!string.IsNullOrEmpty(launch)) { var l = Get(launch); if (l != null) return l; }
-        return !string.IsNullOrEmpty(exePath) ? Get(exePath) : null;
+        { var e = Get(exePath, size); if (e != null) return e; }
+        if (!string.IsNullOrEmpty(launch)) { var l = Get(launch, size); if (l != null) return l; }
+        return !string.IsNullOrEmpty(exePath) ? Get(exePath, size) : null;
     }
 }

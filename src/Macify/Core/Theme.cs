@@ -21,11 +21,8 @@ public static class Theme
 
     public static void Init()
     {
-        var families = Fonts.SystemFontFamilies.Select(f => f.Source).ToList();
-        string? sf = families.FirstOrDefault(f => f.Equals("SF Pro Text", StringComparison.OrdinalIgnoreCase))
-                  ?? families.FirstOrDefault(f => f.Equals("SF Pro", StringComparison.OrdinalIgnoreCase))
-                  ?? families.FirstOrDefault(f => f.Equals("SF Pro Display", StringComparison.OrdinalIgnoreCase))
-                  ?? families.FirstOrDefault(f => f.StartsWith("SF Pro", StringComparison.OrdinalIgnoreCase));
+        // Reading the registry is ~1000x cheaper than enumerating every installed font (Fonts.SystemFontFamilies).
+        string? sf = FindSFPro();
         HasSFPro = sf != null;
         Font = new FontFamily(sf != null ? sf + ", Segoe UI Variable Text, Segoe UI" : "Segoe UI Variable Text, Segoe UI");
         Refresh();
@@ -34,6 +31,25 @@ public static class Theme
             if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
                 Application.Current?.Dispatcher.BeginInvoke(Refresh);
         };
+    }
+
+    static string? FindSFPro()
+    {
+        var names = new System.Collections.Generic.List<string>();
+        foreach (var hive in new[] { Registry.LocalMachine, Registry.CurrentUser })
+        {
+            try
+            {
+                using var k = hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts");
+                if (k != null) names.AddRange(k.GetValueNames());
+            }
+            catch { }
+        }
+        bool Has(string prefix) => names.Any(n => n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        if (Has("SF Pro Text")) return "SF Pro Text";
+        if (Has("SF Pro Display")) return "SF Pro Display";
+        if (Has("SF Pro")) return "SF Pro";
+        return null;
     }
 
     public static bool ReadWindowsDark()
@@ -73,7 +89,10 @@ public static class Theme
         r["Accent"] = B(dark ? "#FF0A84FF" : "#FF007AFF");
         r["AccentFg"] = B("#FFFFFFFF");
         r["HoverBg"] = B(dark ? "#26FFFFFF" : "#1A000000");
-        r["BannerBg"] = B(dark ? "#33000000" : "#59FFFFFF");
+        r["BannerBg"] = B(dark ? "#F02C2C2E" : "#F5F6F6F8");
+        r["PanelBg"] = B(dark ? "#F2252527" : "#F5F3F3F5");
+        r["DockBg"] = B(dark ? "#D12A2A2D" : "#C7F7F7F9");
+        r["DockBorder"] = B(dark ? "#40FFFFFF" : "#33FFFFFF");
         r["SettingsBg"] = B(dark ? "#FF1E1E1E" : "#FFF5F5F7");
         r["SettingsSidebar"] = B(dark ? "#FF2A2A2A" : "#FFE8E8EA");
         r["SettingsCard"] = B(dark ? "#FF2C2C2E" : "#FFFFFFFF");
