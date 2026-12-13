@@ -377,7 +377,7 @@ public sealed class LaunchpadWindow : Window
         return null;
     }
 
-    void LaunchApp(CatalogApp app) => Dismiss(() => AppCatalog.Launch(app.Launch));
+    void LaunchApp(CatalogApp app) => Dismiss(() => { Shell.Current?.NotifyLaunch(app); AppCatalog.Launch(app.Launch); });
 
     bool _menuOpen;
 

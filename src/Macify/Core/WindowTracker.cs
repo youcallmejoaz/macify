@@ -145,6 +145,9 @@ public static class WindowTracker
         Native.SetForegroundWindow(h);
         Native.BringWindowToTop(h);
         if (attached) Native.AttachThreadInput(me, fgThread, false);
+        // Windows sometimes refuses a background app's request; this is the call Alt+Tab itself uses
+        if (Native.GetForegroundWindow() != h && Native.GetAncestor(Native.GetForegroundWindow(), 3 /*GA_ROOTOWNER*/) != h)
+            Native.SwitchToThisWindow(h, true);
     }
 
     public static void Minimize(IntPtr h) => Native.PostMessage(h, Native.WM_SYSCOMMAND, new IntPtr(Native.SC_MINIMIZE), IntPtr.Zero);

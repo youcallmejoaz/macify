@@ -61,3 +61,16 @@ Tap the Windows key (or Ctrl+Esc) and Launchpad opens instead of the Start menu:
 - Windows-key shortcuts (Win+D, Win+E, Win+L, Win+V, Win+Shift+S…) still work. To get Start back: Settings › Keyboard › *Windows key opens* › Start menu.
 
 Everything else Start did is already covered: power, lock and log out are in the Apple menu, along with **Recent Items**; search is Spotlight; settings is *System Settings…*.
+
+## App switcher (Alt + Tab, like ⌘Tab)
+
+One icon per app (not per window), most recently used first, the name under the selected app.
+Hold Alt, tap Tab to move (Shift+Tab, ← or ` to go back), release Alt to switch. Q quits the selected app, H hides it, Esc cancels, or click an icon.
+A quick tap switches straight to the previous app without drawing anything. Turn it off in Settings › Keyboard to get the Windows switcher back.
+
+## Animations
+
+- Dock icons bounce until the app's window appears (also when launched from Launchpad or Spotlight).
+- Dock icons grow in when an app opens and shrink away when it quits.
+- Launchpad zooms and fades, Spotlight and panels fade in.
+- Windows' own open/minimise animations are kept: Windows draws them and other apps can't replace them (a fake "genie" would need live window captures, which costs real performance).

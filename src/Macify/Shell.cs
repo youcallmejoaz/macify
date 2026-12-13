@@ -21,6 +21,7 @@ public sealed class Shell
     public NotificationService Notifications { get; } = new();
     readonly KeyboardHook _keys = new();
     readonly HotCorners _corners = new();
+    readonly AppSwitcher _switcher = new();
     readonly DispatcherTimer _watch;
     HwndSource? _hotkeyWindow, _broadcastWindow;
     uint _taskbarCreatedMsg;
@@ -110,6 +111,7 @@ public sealed class Shell
             _keys.MacShortcuts = s.MacShortcuts;
             _keys.MissionControlHotkey = s.MissionControlHotkey;
             _keys.WinKeyAction = s.WinKeyAction;
+            _keys.AppSwitcher = s.AppSwitcher;
             UpdateSpotlightHotkey();
 
             if (s.MacNotifications) { if (!Notifications.Running) _ = Notifications.Start(); }
@@ -225,6 +227,12 @@ public sealed class Shell
             case "Spotlight": if (Settings.Current.SpotlightEnabled) ToggleSpotlight(); break;
             case "MissionControl": ShowMissionControl(); break;
             case "Launchpad": ToggleLaunchpad(); break;
+            case "SwitchNext": _switcher.Next(); break;
+            case "SwitchPrev": _switcher.Prev(); break;
+            case "SwitchCommit": _switcher.Commit(); break;
+            case "SwitchCancel": _switcher.Cancel(); break;
+            case "SwitchQuit": _switcher.QuitSelected(); break;
+            case "SwitchHide": _switcher.HideSelected(); break;
             case "Minimize":
                 var fg = Native.GetForegroundWindow();
                 if (WindowTracker.IsAppWindow(fg)) WindowTracker.Minimize(fg);
@@ -259,6 +267,9 @@ public sealed class Shell
             case "DisplaySleep": Power.DisplaySleep(); break;
         }
     }
+
+    /// <summary>Something launched an app (Launchpad, Spotlight): bounce its Dock icon like macOS.</summary>
+    public void NotifyLaunch(CatalogApp app) => _dock?.BounceFor(app.Launch, app.ExePath, app.IsStore ? app.Id : null);
 
     public void ToggleLaunchpad()
     {

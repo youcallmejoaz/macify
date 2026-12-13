@@ -49,10 +49,13 @@ public abstract class PanelWindow : Window
         var (b, _, scale) = Native.PrimaryMonitor();
         Left = b.Right / scale - Width - 8;
         Top = b.Top / scale + MenuBar.HeightDip + 6;
+        BeginAnimation(OpacityProperty, null);
         Opacity = 0;
         Show();
         Activate();
-        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
+        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120));
+        Timeline.SetDesiredFrameRate(fade, 60);
+        BeginAnimation(OpacityProperty, fade);
     }
 
     public void HidePanel()

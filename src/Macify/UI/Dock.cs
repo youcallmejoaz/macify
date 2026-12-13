@@ -32,7 +32,7 @@ public sealed class DockBar
     readonly Border _label;
     readonly TextBlock _labelText;
     readonly TranslateTransform _slide = new();
-    readonly DispatcherTimer _refreshDebounce, _safetyRefresh, _modeTimer;
+    readonly DispatcherTimer _refreshDebounce, _safetyRefresh, _modeTimer, _bounceCheck;
     AppBar? _appBar;
 
     readonly List<Tile> _tiles = new();
@@ -68,6 +68,9 @@ public sealed class DockBar
         public Border? Line;
         public TranslateTransform Bounce = new();
         public double Size, Target, X;
+        public bool Removing;               // shrinking away after its app quit
+        public DateTime BounceStart = DateTime.MinValue;
+        public int BounceBaseCount;
         public double Width(double size) => Kind == "sep" ? SepWidth : size + Spacing;
     }
 
@@ -118,6 +121,8 @@ public sealed class DockBar
 
         _refreshDebounce = new DispatcherTimer(TimeSpan.FromMilliseconds(150), DispatcherPriority.Background, (_, _) => { _refreshDebounce!.Stop(); Refresh(false); }, _win.Dispatcher);
         _safetyRefresh = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.ApplicationIdle, (_, _) => Refresh(false), _win.Dispatcher);
+        // while an icon bounces, look for the new window a bit more often than the safety refresh
+        _bounceCheck = new DispatcherTimer(TimeSpan.FromMilliseconds(700), DispatcherPriority.Background, (_, _) => Refresh(false), _win.Dispatcher);
         _modeTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(120), DispatcherPriority.Background, (_, _) => ModeTick(), _win.Dispatcher);
         Theme.Changed += () => { foreach (var t in _tiles) if (t.Kind == "trash") t.Img.Source = TrashIcon(force: true); };
         AppCatalog.Loaded += () => Refresh(true);
@@ -313,12 +318,13 @@ public sealed class DockBar
         var seen = new HashSet<string>();
         foreach (var m in model) { string k = m.Key; int n = 1; while (!seen.Add(m.Key)) m.Key = k + "#" + n++; }
 
-        bool same = !force && model.Count == _tiles.Count && model.Select(t => t.Key).SequenceEqual(_tiles.Select(t => t.Key));
+        var liveTiles = _tiles.Where(t => !t.Removing).ToList();
+        bool same = !force && model.Count == liveTiles.Count && model.Select(t => t.Key).SequenceEqual(liveTiles.Select(t => t.Key));
         if (same)
         {
             for (int i = 0; i < model.Count; i++)
             {
-                var t = _tiles[i];
+                var t = liveTiles[i];
                 t.Windows = model[i].Windows;
                 t.Name = model[i].Name;
                 t.Pinned = model[i].Pinned;
@@ -326,21 +332,22 @@ public sealed class DockBar
                 if (t.Dot.Opacity != o) t.Dot.Opacity = o;
                 if (t.Kind == "trash") UpdateTrash(t);
             }
+            CheckBounces();
             return;
         }
         Rebuild(model, force);
+        CheckBounces();
     }
 
     void Rebuild(List<Tile> model, bool refreshIcons)
     {
-        // keep existing visuals for tiles that survive so icons don't flicker
-        var old = _tiles.ToDictionary(t => t.Key);
-        foreach (var t in _tiles)
-        {
-            if (model.Any(m => m.Key == t.Key)) continue;
-            _canvas.Children.Remove(t.Img); _canvas.Children.Remove(t.Dot);
-            if (t.Line != null) _canvas.Children.Remove(t.Line);
-        }
+        // apps opening grow in and apps quitting shrink away (only for live changes, not settings reloads)
+        bool animate = !refreshIcons && _tiles.Count > 0 && !_hidden && !_suppressed;
+        var oldOrder = _tiles.ToList();
+        var old = _tiles.Where(t => !t.Removing).ToDictionary(t => t.Key);
+        var leaving = oldOrder.Where(t => t.Removing || !model.Any(m => m.Key == t.Key)).ToList();
+        if (!animate)
+            foreach (var t in leaving) RemoveVisuals(t);
         _tiles.Clear();
         foreach (var m in model)
         {
@@ -361,14 +368,31 @@ public sealed class DockBar
                 _canvas.Children.Remove(existing.Img); _canvas.Children.Remove(existing.Dot);
                 if (existing.Line != null) _canvas.Children.Remove(existing.Line);
             }
-            m.Size = m.Target = Base;
+            m.Target = Base;
+            m.Size = animate ? 0 : Base;
             BuildTile(m);
             _tiles.Add(m);
         }
+        if (animate)
+        {
+            foreach (var t in leaving)
+            {
+                t.Removing = true; t.Pinned = null; t.Windows = new List<AppWindow>();
+                t.Key = "gone:" + Guid.NewGuid().ToString("N");
+                t.Dot.Opacity = 0;
+                _tiles.Insert(Math.Min(oldOrder.IndexOf(t), _tiles.Count), t);
+            }
+        }
         LayoutWindow();
-        _mouseX = double.NaN;
+        if (refreshIcons || !animate) _mouseX = double.NaN;
         ComputeTargets();
-        SnapSizes();
+        if (animate) { Place(); StartAnimating(); } else SnapSizes();
+    }
+
+    void RemoveVisuals(Tile t)
+    {
+        _canvas.Children.Remove(t.Img); _canvas.Children.Remove(t.Dot);
+        if (t.Line != null) _canvas.Children.Remove(t.Line);
     }
 
     int IconPixels => Base * Mag * _scale > 128 ? 256 : Base * Mag * _scale > 64 ? 128 : 64;
@@ -392,7 +416,7 @@ public sealed class DockBar
         _canvas.Children.Add(img);
         _canvas.Children.Add(t.Dot);
 
-        img.MouseEnter += (_, _) => { if (!_dragging) ShowLabel(t); };
+        img.MouseEnter += (_, _) => { if (!_dragging && !t.Removing) ShowLabel(t); };
         img.MouseLeftButtonDown += (_, e) =>
         {
             _pressTile = t; _pressPoint = e.GetPosition(_canvas);
@@ -400,7 +424,7 @@ public sealed class DockBar
             e.Handled = true;
         };
         img.MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle) LaunchNew(t); };
-        img.MouseRightButtonUp += (_, e) => { ShowContextMenu(t); e.Handled = true; };
+        img.MouseRightButtonUp += (_, e) => { if (!t.Removing) ShowContextMenu(t); e.Handled = true; };
         if (t.Kind == "trash")
         {
             img.AllowDrop = true;
@@ -490,6 +514,7 @@ public sealed class DockBar
         {
             double w = t.Width(b), center = x + w / 2;
             x += w;
+            if (t.Removing) { t.Target = 0; continue; }
             if (t.Kind == "sep" || double.IsNaN(_mouseX) || mag <= 1.01 || _dragging) { t.Target = b; continue; }
             double d = Math.Abs(_mouseX - center) / reach;
             t.Target = d < 1 ? b * (1 + (mag - 1) * (Math.Cos(d * Math.PI) + 1) / 2) : b;
@@ -562,10 +587,21 @@ public sealed class DockBar
             if (Math.Abs(diff) < 0.25) t.Size = t.Target; else { t.Size += diff * 0.4; moving = true; }
         }
         Place();
-        if (!moving) { CompositionTarget.Rendering -= OnFrame; _animating = false; }
+        if (_tiles.Any(t => t.Removing && t.Size < 0.5))
+        {
+            foreach (var t in _tiles.Where(t => t.Removing && t.Size < 0.5).ToList()) { RemoveVisuals(t); _tiles.Remove(t); }
+            _relayout = true;
+            Place();
+        }
+        if (!moving)
+        {
+            CompositionTarget.Rendering -= OnFrame; _animating = false;
+            if (_relayout) { _relayout = false; LayoutWindow(); ComputeTargets(); SnapSizes(); }
+        }
     }
 
     Tile? _labelTile;
+    bool _relayout;
 
     void ShowLabel(Tile t)
     {
@@ -622,12 +658,44 @@ public sealed class DockBar
         AppCatalog.Launch(target);
     }
 
+    /// <summary>macOS: the icon keeps bouncing until the app's window shows up (or 10 s pass).</summary>
     void BounceTile(Tile t)
     {
-        var anim = new DoubleAnimation(0, -Base * 0.5, TimeSpan.FromMilliseconds(250))
-        { AutoReverse = true, RepeatBehavior = new RepeatBehavior(3), EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
+        t.BounceStart = DateTime.Now;
+        t.BounceBaseCount = t.Windows.Count;
+        var anim = new DoubleAnimation(0, -Base * 0.45, TimeSpan.FromMilliseconds(260))
+        { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
         Timeline.SetDesiredFrameRate(anim, 60);
         t.Bounce.BeginAnimation(TranslateTransform.YProperty, anim);
+        _bounceCheck.Start();
+    }
+
+    void CheckBounces()
+    {
+        bool any = false;
+        foreach (var t in _tiles)
+        {
+            if (t.BounceStart == DateTime.MinValue) continue;
+            bool opened = t.Windows.Count > t.BounceBaseCount;
+            if (opened || (DateTime.Now - t.BounceStart).TotalSeconds > 10 || t.Removing)
+            {
+                t.BounceStart = DateTime.MinValue;
+                var settle = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } };
+                t.Bounce.BeginAnimation(TranslateTransform.YProperty, settle);
+            }
+            else any = true;
+        }
+        if (!any) _bounceCheck.Stop();
+    }
+
+    /// <summary>An app was launched from Launchpad or Spotlight: bounce its Dock icon if it's pinned.</summary>
+    public void BounceFor(string? launch, string? exe, string? aumid)
+    {
+        var t = _tiles.FirstOrDefault(x => x.Pinned != null && !x.Removing && (
+            (!string.IsNullOrEmpty(launch) && launch.Equals(x.Pinned.Launch, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrEmpty(exe) && exe.Equals(x.Pinned.ExePath, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrEmpty(aumid) && aumid.Equals(x.Pinned.Aumid, StringComparison.OrdinalIgnoreCase))));
+        if (t != null && !_hidden && !_suppressed) BounceTile(t);
     }
 
     void ShowContextMenu(Tile t)
@@ -794,7 +862,7 @@ public sealed class DockBar
     }
 
     Tile? TileAt(Point p) =>
-        VisualTreeHelper.HitTest(_canvas, p)?.VisualHit is Image im ? _tiles.FirstOrDefault(x => x.Img == im && x.Kind != "sep") : null;
+        VisualTreeHelper.HitTest(_canvas, p)?.VisualHit is Image im ? _tiles.FirstOrDefault(x => x.Img == im && x.Kind != "sep" && !x.Removing) : null;
 
     void OnDrop(object sender, DragEventArgs e)
     {

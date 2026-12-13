@@ -119,7 +119,12 @@ public sealed class SpotlightWindow : Window
         Left = b.Left / scale + (b.Width / scale - Width) / 2;
         Top = b.Top / scale + b.Height / scale * 0.22;
         _box.Text = "";
+        BeginAnimation(OpacityProperty, null);
+        Opacity = 0;
         Show();
+        var fade = new System.Windows.Media.Animation.DoubleAnimation(1, TimeSpan.FromMilliseconds(110));
+        System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(fade, 60);
+        BeginAnimation(OpacityProperty, fade);
         Activate();
         WindowTracker.Activate(new System.Windows.Interop.WindowInteropHelper(this).Handle);
         _box.Focus();
@@ -180,7 +185,7 @@ public sealed class SpotlightWindow : Window
             items.Add(new Result
             {
                 Group = "Applications", Title = a.Name, Subtitle = a.IsStore ? "Application" : (a.ExePath ?? "Application"), Score = 500 + s,
-                Icon = IconLoader.Get(a.Launch, 64), Open = () => AppCatalog.Launch(app.Launch),
+                Icon = IconLoader.Get(a.Launch, 64), Open = () => { Shell.Current?.NotifyLaunch(app); AppCatalog.Launch(app.Launch); },
                 Reveal = app.ExePath != null ? () => AppCatalog.Reveal(app.ExePath!) : null,
             });
         }

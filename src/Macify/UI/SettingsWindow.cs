@@ -344,6 +344,8 @@ public sealed class SettingsWindow : Window
         Group();
         Toggle("Mac keyboard shortcuts", s => s.MacShortcuts, (s, v) => s.MacShortcuts = v,
             "The left Alt key sits where ⌘ is on a Mac, so it acts as ⌘. Right Alt / AltGr is untouched.");
+        Toggle("Mac app switcher (Alt + Tab)", s => s.AppSwitcher, (s, v) => s.AppSwitcher = v,
+            "One icon per app, most recent first. Hold Alt, tap Tab to move (Shift+Tab or ` to go back), release to switch. Q quits, H hides, Esc cancels.");
         Choice("Windows key opens", new[] { "Launchpad", "Spotlight", "Start" },
             v => v switch { "Start" => "Start menu (Windows default)", _ => v },
             s => s.WinKeyAction, (s, v) => s.WinKeyAction = v,
