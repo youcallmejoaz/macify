@@ -89,10 +89,18 @@ Dock and Launchpad icons get the macOS squircle tile, margin and soft shadow. Sq
 
 Fold the screen back and Macify switches to an iPad layout; fold it again and the Mac layout returns.
 
-- **Home screen**: your apps in pages behind everything, swipe sideways to change page, tap to open.
-- **Status bar**: time and date on the left; tap or swipe down on the right for Control Centre, on the left for Notifications.
+- **Home screen**: your apps in pages behind everything; swipe sideways to change page, tap to open. Rotating the device re-flows the grid.
+- **Status bar**: clear with white text on the home screen; over an app it takes the colour of the app's top edge. Tap or swipe down on the right for Control Centre, on the left for Notifications.
 - **Dock**: bigger icons, no magnification; hides over apps.
-- **Home bar** over apps: flick up = home, swipe up and hold = Mission Control, short swipe up = show the Dock, swipe left/right = switch apps.
+- **Home bar** over apps (turns dark over light apps, light over dark ones):
+  - swipe up and let go while moving = home
+  - swipe up and rest your finger = app switcher; flick a card up to close that app
+  - short swipe up and rest = show the Dock
+  - swipe left/right along the bar = switch apps
 - Apps open maximised. Hot corners pause.
 
-It follows the posture Windows reports (`ConvertibleSlateMode`). If your device doesn't report it, set Settings › General › Tablet mode to Always / Never. Windows' own edge swipes still work.
+It follows the posture Windows reports (`ConvertibleSlateMode`). If your device doesn't report it, set Settings › General › Tablet mode to Always / Never.
+
+Windows' own edge swipes stay on: turning them off is a machine-wide policy that needs admin. To turn them off yourself, run in an admin terminal and sign out:
+`reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\EdgeUI /v AllowEdgeSwipe /t REG_DWORD /d 0 /f`
+(undo: `reg delete HKLM\SOFTWARE\Policies\Microsoft\Windows\EdgeUI /v AllowEdgeSwipe /f`)
