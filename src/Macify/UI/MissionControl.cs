@@ -63,7 +63,7 @@ public sealed class MissionControlWindow : Window
         };
         MouseMove += (_, e) => UpdateHover(e.GetPosition(_canvas));
         MouseLeftButtonUp += (_, e) => Dismiss(HitTest(e.GetPosition(_canvas)));
-        Deactivated += (_, _) => { if (!_closing) Dismiss(null); };
+        Deactivated += (_, _) => { if (!_closing) { Log.Info("mission control deactivated by " + Native.GetClass(Native.GetForegroundWindow())); Dismiss(null); } };
     }
 
     public static void Open()

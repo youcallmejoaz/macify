@@ -1,4 +1,6 @@
 using System;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -24,6 +26,12 @@ public sealed class HomeIndicator
     Point _start;
     DateTime _startAt;
     bool _down;
+    bool _darkPill;
+    readonly DispatcherTimer _contrast;
+
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
 
     public HomeIndicator(Shell shell)
     {
@@ -33,31 +41,93 @@ public sealed class HomeIndicator
         var root = new Grid { Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)), Cursor = Cursors.Hand };
         _pill = new Rectangle
         {
-            Width = 140, Height = 5, RadiusX = 2.5, RadiusY = 2.5, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 8),
-            Fill = new SolidColorBrush(Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF)),
-            Stroke = new SolidColorBrush(Color.FromArgb(0x40, 0, 0, 0)), StrokeThickness = 0.5,
+            Width = 150, Height = 5, RadiusX = 2.5, RadiusY = 2.5, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 8),
         };
+        SetPill(dark: true);
+        // like iPadOS: the pill turns dark over light content and light over dark content
+        _contrast = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => UpdateContrast(), Dispatcher.CurrentDispatcher);
         root.Children.Add(_pill);
         _win.Content = root;
 
-        root.MouseLeftButtonDown += (_, e) => { _down = true; _start = e.GetPosition(root); _startAt = DateTime.Now; root.CaptureMouse(); e.Handled = true; };
+        // A window that isn't in front can't keep hold of the finger once it leaves the window, so while a finger is
+        // down the (invisible) indicator grows to cover the screen: the whole swipe stays ours.
+        root.MouseLeftButtonDown += (_, e) =>
+        {
+            _down = true; _start = Cursor(); _startAt = DateTime.Now;
+            var (b, _, scale) = Native.PrimaryMonitor();
+            _win.Left = b.Left / scale; _win.Width = b.Width / scale; _win.Top = b.Top / scale; _win.Height = b.Height / scale;
+            root.CaptureMouse(); e.Handled = true;
+        };
         root.MouseMove += (_, e) =>
         {
             if (!_down) return;
-            double dy = e.GetPosition(root).Y - _start.Y;
+            double dy = Cursor().Y - _start.Y;
             _pill.RenderTransform = new TranslateTransform(0, Math.Clamp(dy * 0.25, -14, 0)); // pill follows the finger a little
         };
         root.MouseLeftButtonUp += (_, e) =>
         {
             if (!_down) return;
-            _down = false;
-            root.ReleaseMouseCapture();
-            _pill.RenderTransform = null;
-            var p = e.GetPosition(root);
-            Decide(p.X - _start.X, p.Y - _start.Y, (DateTime.Now - _startAt).TotalMilliseconds);
             e.Handled = true;
+            End(true);
         };
-        root.LostMouseCapture += (_, _) => { _down = false; _pill.RenderTransform = null; };
+        root.LostMouseCapture += (_, _) => { if (_down) End(false); };
+    }
+
+    static Point Cursor()
+    {
+        Native.GetCursorPos(out var p);
+        double scale = Native.PrimaryMonitor().Item3;
+        return new Point(p.X / scale, p.Y / scale);
+    }
+
+    void End(bool act)
+    {
+        _down = false;
+        var p = Cursor();
+        double dx = p.X - _start.X, dy = p.Y - _start.Y, ms = (DateTime.Now - _startAt).TotalMilliseconds;
+        _pill.RenderTransform = null;
+        Mouse.Capture(null);
+        Place();
+        // act after the release has fully settled, so nothing else grabs focus back
+        if (act) _win.Dispatcher.BeginInvoke(() => Decide(dx, dy, ms), DispatcherPriority.Background);
+    }
+
+    void Place()
+    {
+        var (b, _, scale) = Native.PrimaryMonitor();
+        _win.Height = H; _win.Width = W;
+        _win.Left = b.Left / scale + (b.Width / scale - W) / 2;
+        _win.Top = b.Top / scale + b.Height / scale - H;
+    }
+
+    void SetPill(bool dark)
+    {
+        _darkPill = dark;
+        _pill.Fill = new SolidColorBrush(dark ? Color.FromArgb(0xE6, 0x1C, 0x1C, 0x1E) : Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF));
+    }
+
+    /// <summary>Average a few screen pixels just above the pill and pick the contrasting colour.</summary>
+    void UpdateContrast()
+    {
+        if (_down) return;
+        var (b, _, scale) = Native.PrimaryMonitor();
+        int y = b.Bottom - (int)((H + 3) * scale), cx = (b.Left + b.Right) / 2;
+        IntPtr dc = GetDC(IntPtr.Zero);
+        if (dc == IntPtr.Zero) return;
+        double lum = 0; int n = 0;
+        try
+        {
+            for (int dx = -90; dx <= 90; dx += 30)
+            {
+                uint c = GetPixel(dc, cx + (int)(dx * scale), y);
+                if (c == 0xFFFFFFFF) continue; // CLR_INVALID
+                lum += 0.2126 * (c & 0xFF) + 0.7152 * ((c >> 8) & 0xFF) + 0.0722 * ((c >> 16) & 0xFF); n++;
+            }
+        }
+        finally { ReleaseDC(IntPtr.Zero, dc); }
+        if (n == 0) return;
+        bool dark = lum / n > 140;
+        if (dark != _darkPill) SetPill(dark);
     }
 
     void Decide(double dx, double dy, double ms)
@@ -81,14 +151,14 @@ public sealed class HomeIndicator
 
     public void Show()
     {
-        var (b, _, scale) = Native.PrimaryMonitor();
-        _win.Left = b.Left / scale + (b.Width / scale - W) / 2;
-        _win.Top = b.Top / scale + b.Height / scale - H;
+        if (!_down) Place();
         if (!_win.IsVisible) _win.Show();
         WinChrome.ToTop(_win);
+        UpdateContrast();
+        _contrast.Start();
     }
 
-    public void Hide() { if (_win.IsVisible) _win.Hide(); }
-    public void Close() => _win.Close();
+    public void Hide() { _contrast.Stop(); if (_win.IsVisible) _win.Hide(); }
+    public void Close() { _contrast.Stop(); _win.Close(); }
     public bool IsVisible => _win.IsVisible;
 }

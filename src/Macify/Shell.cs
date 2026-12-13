@@ -352,7 +352,7 @@ public sealed class Shell
         _cc?.HidePanel(); _nc?.HidePanel();
         if (_mc != null) _mc.CloseAnimated();
         foreach (var w in WindowTracker.GetAppWindows())
-            if (!w.Minimized) WindowTracker.Minimize(w.Hwnd);
+            if (!w.Minimized) Native.ShowWindowAsync(w.Hwnd, 6 /*SW_MINIMIZE*/);
         _indicator?.Hide();
         _dock?.Peek();
     }
