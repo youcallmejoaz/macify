@@ -106,7 +106,7 @@ public static class IconStyler
             {
                 var plateBrush = new LinearGradientBrush(Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xE9, 0xE9, 0xEE), 90);
                 dc.DrawGeometry(plateBrush, null, shape);
-                double inner = body * 0.70;
+                double inner = body * 0.76;
                 double scale = inner / Math.Max(bw, bh);
                 double aw = bw * scale, ah = bh * scale;
                 dc.DrawImage(art, new Rect(o + (body - aw) / 2, top + (body - ah) / 2, aw, ah));
