@@ -28,6 +28,7 @@ public sealed class HomeIndicator
     bool _down;
     Point _lastMove;
     DateTime _lastMoveAt;
+    readonly DispatcherTimer _track;
     bool _darkPill;
     readonly DispatcherTimer _contrast;
 
@@ -59,15 +60,10 @@ public sealed class HomeIndicator
             var (b, _, scale) = Native.PrimaryMonitor();
             _win.Left = b.Left / scale; _win.Width = b.Width / scale; _win.Top = b.Top / scale; _win.Height = b.Height / scale;
             root.CaptureMouse(); e.Handled = true;
+            _track.Start();
         };
-        root.MouseMove += (_, e) =>
-        {
-            if (!_down) return;
-            var c = Cursor();
-            if ((c - _lastMove).Length > 6) { _lastMove = c; _lastMoveAt = DateTime.Now; } // still travelling
-            double dy = c.Y - _start.Y;
-            _pill.RenderTransform = new TranslateTransform(0, Math.Clamp(dy * 0.25, -14, 0)); // pill follows the finger a little
-        };
+        // follow the finger by polling: move messages aren't delivered reliably to a window that isn't in front
+        _track = new DispatcherTimer(TimeSpan.FromMilliseconds(15), DispatcherPriority.Input, (_, _) => Track(), Dispatcher.CurrentDispatcher);
         root.MouseLeftButtonUp += (_, e) =>
         {
             if (!_down) return;
@@ -84,8 +80,18 @@ public sealed class HomeIndicator
         return new Point(p.X / scale, p.Y / scale);
     }
 
+    void Track()
+    {
+        if (!_down) { _track.Stop(); return; }
+        var c = Cursor();
+        if ((c - _lastMove).Length > 6) { _lastMove = c; _lastMoveAt = DateTime.Now; } // still travelling
+        _pill.RenderTransform = new TranslateTransform(0, Math.Clamp((c.Y - _start.Y) * 0.25, -14, 0)); // pill follows a little
+    }
+
     void End(bool act)
     {
+        Track();
+        _track.Stop();
         _down = false;
         var p = Cursor();
         double dx = p.X - _start.X, dy = p.Y - _start.Y, ms = (DateTime.Now - _lastMoveAt).TotalMilliseconds; // how long the finger rested before lifting
