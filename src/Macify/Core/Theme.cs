@@ -148,9 +148,14 @@ public static class Backdrop
         w.Closed += (_, _) => Theme.Changed -= onTheme;
     }
 
-    public static void SetAccent(IntPtr hwnd, uint gradient)
+    /// <summary>Turn the blur off (or back on with <see cref="SetAccent"/>).</summary>
+    public static void Disable(IntPtr hwnd) => SetAccent(hwnd, 0, 0);
+
+    public static void SetAccent(IntPtr hwnd, uint gradient) => SetAccent(hwnd, gradient, ACCENT_ENABLE_ACRYLICBLURBEHIND);
+
+    static void SetAccent(IntPtr hwnd, uint gradient, int state)
     {
-        var accent = new Native.ACCENTPOLICY { AccentState = ACCENT_ENABLE_ACRYLICBLURBEHIND, AccentFlags = 2, GradientColor = gradient };
+        var accent = new Native.ACCENTPOLICY { AccentState = state, AccentFlags = state == 0 ? 0 : 2, GradientColor = gradient };
         int size = Marshal.SizeOf(accent);
         IntPtr ptr = Marshal.AllocHGlobal(size);
         try

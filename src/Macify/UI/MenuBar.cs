@@ -1,3 +1,4 @@
+using System.Windows.Media;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -34,6 +35,14 @@ public sealed class MenuBar
     readonly UIElement _searchBtn, _ccBtn, _clockBtn;
     Point _touchStart;
     bool _touching;
+    readonly Grid _grid;
+    System.Windows.Threading.DispatcherTimer? _tint;
+    int _tintState = -1; // -1 unknown, 0 clear (home), 1 app colour
+    uint _tintColor;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
 
     public MenuBar(Shell shell)
     {
@@ -42,7 +51,7 @@ public sealed class MenuBar
         WinChrome.MakeShellWindow(_win, noActivate: true);
         Backdrop.Attach(_win, () => Theme.BarGradient, 0);
 
-        var grid = new Grid();
+        var grid = _grid = new Grid();
         grid.SetResourceReference(Panel.BackgroundProperty, "PanelTint");
         _left = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0) };
         _right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 8, 0) };
@@ -189,6 +198,69 @@ public sealed class MenuBar
         _right.Margin = new Thickness(0, 0, on ? 18 : 8, 0);
         _lastClock = "";
         UpdateClock();
+
+        IntPtr h = new System.Windows.Interop.WindowInteropHelper(_win).Handle;
+        if (on)
+        {
+            _tint ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(400), System.Windows.Threading.DispatcherPriority.Background, (_, _) => UpdateTint(), _win.Dispatcher);
+            _tintState = -1;
+            UpdateTint();
+            _tint.Start();
+        }
+        else
+        {
+            _tint?.Stop();
+            _tintState = -1;
+            _grid.Effect = null;
+            _grid.SetResourceReference(Panel.BackgroundProperty, "PanelTint");
+            _grid.SetResourceReference(TextElement.ForegroundProperty, "Fg");
+            if (h != IntPtr.Zero) Backdrop.SetAccent(h, Theme.BarGradient);
+        }
+    }
+
+    /// <summary>iPad status bar: clear with white text over the home screen; over an app it takes the colour of the
+    /// app's top edge, so the app seems to run right up to the top of the screen.</summary>
+    void UpdateTint()
+    {
+        if (!_tablet || !_win.IsVisible) return;
+        IntPtr fg = Native.GetForegroundWindow();
+        bool overApp = WindowTracker.IsAppWindow(fg) && !WindowTracker.IsOwn(fg) && !Native.IsIconic(fg);
+        IntPtr h = new System.Windows.Interop.WindowInteropHelper(_win).Handle;
+        if (!overApp)
+        {
+            if (_tintState == 0) return;
+            _tintState = 0;
+            if (h != IntPtr.Zero) Backdrop.Disable(h);
+            _grid.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); // clear, still touchable
+            _grid.SetValue(TextElement.ForegroundProperty, Brushes.White);
+            _grid.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 6, ShadowDepth = 0, Opacity = 0.45 };
+            return;
+        }
+        var (b, _, scale) = Native.PrimaryMonitor();
+        int y = b.Top + (int)Math.Ceiling(HeightDip * scale) + 3;
+        IntPtr dc = GetDC(IntPtr.Zero);
+        if (dc == IntPtr.Zero) return;
+        long r = 0, g = 0, bl = 0; int n = 0;
+        try
+        {
+            for (int i = 1; i <= 7; i++)
+            {
+                uint c = GetPixel(dc, b.Left + b.Width * i / 8, y);
+                if (c == 0xFFFFFFFF) continue;
+                r += c & 0xFF; g += (c >> 8) & 0xFF; bl += (c >> 16) & 0xFF; n++;
+            }
+        }
+        finally { ReleaseDC(IntPtr.Zero, dc); }
+        if (n == 0) return;
+        uint avg = (uint)(r / n) | (uint)(g / n) << 8 | (uint)(bl / n) << 16;
+        if (_tintState == 1 && avg == _tintColor) return;
+        if (_tintState != 1 && h != IntPtr.Zero) Backdrop.Disable(h);
+        _tintState = 1; _tintColor = avg;
+        var col = Color.FromRgb((byte)(r / n), (byte)(g / n), (byte)(bl / n));
+        _grid.Background = new SolidColorBrush(col);
+        double lum = 0.2126 * col.R + 0.7152 * col.G + 0.0722 * col.B;
+        _grid.SetValue(TextElement.ForegroundProperty, lum > 150 ? Brushes.Black : Brushes.White);
+        _grid.Effect = null;
     }
 
     public void Reload()

@@ -215,6 +215,13 @@ public sealed class Shell
         Native.InvalidateMonitors();
         _menuBar?.Reload();
         _dock?.Reload();
+        if (_tablet)
+        {
+            // rotated (portrait ⇄ landscape): rebuild the home grid for the new shape
+            _home?.CloseHome();
+            _home = LaunchpadWindow.CreateHome();
+            if (_indicator?.IsVisible == true) _indicator.Show();
+        }
     }, DispatcherPriority.Background);
 
     void OnForeground(IntPtr hwnd)
@@ -386,7 +393,7 @@ public sealed class Shell
         if (_mc != null) { _mc.CloseAnimated(); return; } // same gesture again closes it
         if (LaunchpadWindow.Current != null) LaunchpadWindow.Current.Dismiss();
         _cc?.HidePanel(); _nc?.HidePanel();
-        _mc = new MissionControlWindow();
+        _mc = new MissionControlWindow { SwipeToClose = _tablet };
         _mc.Closed += (_, _) => _mc = null;
         _mc.ShowAll(onlyApp);
     }

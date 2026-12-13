@@ -37,6 +37,12 @@ public sealed class MissionControlWindow : Window
     double _scale = 1;
     Item? _hover;
 
+    /// <summary>iPad app switcher: flick a card up to close that app.</summary>
+    public bool SwipeToClose { get; init; }
+    Item? _pressItem;
+    Point _pressAt;
+    double _dragY;
+
     public MissionControlWindow()
     {
         Title = "Mission Control";
@@ -62,7 +68,29 @@ public sealed class MissionControlWindow : Window
             else if (e.Key == Key.Enter && _hover != null) Dismiss(_hover);
         };
         MouseMove += (_, e) => UpdateHover(e.GetPosition(_canvas));
-        MouseLeftButtonUp += (_, e) => Dismiss(HitTest(e.GetPosition(_canvas)));
+        MouseLeftButtonDown += (_, e) =>
+        {
+            if (!SwipeToClose || _closing) return;
+            _pressAt = e.GetPosition(_canvas); _pressItem = HitTest(_pressAt); _dragY = 0;
+            if (_pressItem != null) CaptureMouse();
+        };
+        MouseMove += (_, e) =>
+        {
+            if (_pressItem == null || e.LeftButton != MouseButtonState.Pressed) return;
+            _dragY = Math.Min(0, e.GetPosition(_canvas).Y - _pressAt.Y);
+            MoveCard(_pressItem, _dragY);
+        };
+        MouseLeftButtonUp += (_, e) =>
+        {
+            var p = e.GetPosition(_canvas);
+            if (_pressItem != null)
+            {
+                var it = _pressItem; _pressItem = null; ReleaseMouseCapture();
+                if (_dragY < -90) { CloseCard(it); return; }
+                if (_dragY < -8) { MoveCard(it, 0); return; } // not far enough: spring back
+            }
+            Dismiss(HitTest(p));
+        };
         Deactivated += (_, _) => { if (!_closing) { Log.Info("mission control deactivated by " + Native.GetClass(Native.GetForegroundWindow())); Dismiss(null); } };
     }
 
@@ -205,7 +233,38 @@ public sealed class MissionControlWindow : Window
         Native.DwmUpdateThumbnailProperties(it.Thumb, ref p);
     }
 
-    Item? HitTest(Point p) => _items.FirstOrDefault(i => i.ToDip.Contains(p));
+    Item? HitTest(Point p) => _items.FirstOrDefault(i => i.Thumb != IntPtr.Zero && i.ToDip.Contains(p));
+
+    void MoveCard(Item it, double dyDip)
+    {
+        int dy = (int)(dyDip * _scale);
+        var r = it.To; r.Top += dy; r.Bottom += dy;
+        byte alpha = (byte)Math.Clamp(255 + dyDip * 1.2, 60, 255);
+        Apply(it, r, alpha);
+        Canvas.SetTop(it.Label, it.ToDip.Bottom + 8 + dyDip);
+        it.Label.Opacity = alpha / 255.0;
+        it.Highlight.Visibility = Visibility.Hidden;
+    }
+
+    /// <summary>The card flies off the top and the app's window is asked to close (it may still ask to save).</summary>
+    void CloseCard(Item it)
+    {
+        var start = DateTime.Now; double from = _dragY;
+        var t = new DispatcherTimer(TimeSpan.FromMilliseconds(12), DispatcherPriority.Render, null, Dispatcher);
+        t.Tick += (_, _) =>
+        {
+            double k = Math.Min(1, (DateTime.Now - start).TotalMilliseconds / 160.0);
+            MoveCard(it, from + (-it.ToDip.Bottom - 40 - from) * k);
+            if (k < 1) return;
+            t.Stop();
+            Native.DwmUnregisterThumbnail(it.Thumb); it.Thumb = IntPtr.Zero;
+            _canvas.Children.Remove(it.Label); _canvas.Children.Remove(it.Highlight);
+            _items.Remove(it);
+            Native.PostMessage(it.Win.Hwnd, 0x0010 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero);
+            if (_items.Count == 0) Dismiss(null);
+        };
+        t.Start();
+    }
 
     void UpdateHover(Point p)
     {
