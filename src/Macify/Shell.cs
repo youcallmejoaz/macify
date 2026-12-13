@@ -349,6 +349,7 @@ public sealed class Shell
     /// which would hide the home screen too.</summary>
     public void GoHome()
     {
+        Log.Info("go home");
         _cc?.HidePanel(); _nc?.HidePanel();
         if (_mc != null) _mc.CloseAnimated();
         foreach (var w in WindowTracker.GetAppWindows())

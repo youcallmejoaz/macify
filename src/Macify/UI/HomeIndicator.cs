@@ -66,7 +66,7 @@ public sealed class HomeIndicator
             Decide(p.X - _start.X, p.Y - _start.Y, (DateTime.Now - _startAt).TotalMilliseconds);
             e.Handled = true;
         };
-        root.LostMouseCapture += (_, _) => { _down = false; _pill.RenderTransform = null; };
+        root.LostMouseCapture += (_, _) => { if (_down) Log.Info("home bar: lost capture"); _down = false; _pill.RenderTransform = null; };
     }
 
     void SetPill(bool dark)
@@ -101,6 +101,7 @@ public sealed class HomeIndicator
 
     void Decide(double dx, double dy, double ms)
     {
+        Log.Info($"home bar: dx={dx:0} dy={dy:0} ms={ms:0}");
         if (Math.Abs(dx) > 70 && Math.Abs(dx) > Math.Abs(dy) * 1.3) { SwitchApp(dx > 0); return; }
         if (dy > -25) return;                                      // a tap: nothing (like iPad)
         if (ms < 280 && dy < -60) { _shell.GoHome(); return; }     // quick flick up
