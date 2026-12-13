@@ -4,7 +4,7 @@ Add-Type @"
 using System; using System.Runtime.InteropServices;
 public static class W { [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); }
 "@
-function Glide($x1, $y1, $x2, $y2) { for ($i = 0; $i -le 10; $i++) { Move ([int]($x1 + ($x2 - $x1) * $i / 10)) ([int]($y1 + ($y2 - $y1) * $i / 10)); Start-Sleep -Milliseconds 30 } }
+function Glide($x1, $y1, $x2, $y2) { for ($i = 0; $i -le 10; $i++) { MoveTo ([int]($x1 + ($x2 - $x1) * $i / 10)) ([int]($y1 + ($y2 - $y1) * $i / 10)); Start-Sleep -Milliseconds 30 } }
 '{"TabletUI":"Off","StartAtLogin":false,"CornerTopLeft":"MissionControl","CornerBottomLeft":"Launchpad"}' | Set-Content "$dir\settings.json"
 Start-Process dist\Macify.exe -ArgumentList '--portable','--settings'
 Start-Sleep 20; Shot "01-settings-general"
@@ -29,6 +29,7 @@ Glide 0 0 $cx 300; Tap $cx 300; Start-Sleep 1; Shot "17-after-mc-click"
 Glide $cx 300 0 ($h - 1); Start-Sleep 2; Shot "18-hotcorner-launchpad"
 Glide 0 ($h - 1) $cx 300; Esc; Start-Sleep 1; Shot "19-after-launchpad-esc"
 RClick 320 735; Start-Sleep 1; Shot "20-dock-rightclick"; Esc; Start-Sleep 1; Shot "21-dock-rightclick-after-esc"
+RClick 424 735; Start-Sleep 1; Tap $cx 300; Start-Sleep 1; Shot "21b-dock-rightclick-after-outside-click"
 Tap 320 735; Start-Sleep 1; Shot "22-dock-launch-bounce"; Start-Sleep 4; Shot "23-dock-launched"
 Tap 372 735; Start-Sleep 2; Shot "24-dock-launchpad"; Tap ($w - 30) ($h / 2); Start-Sleep 1; Shot "25-launchpad-after-empty-click"
 for ($i = 1; $i -le 4; $i++) { Tap ($w - 20 - ($i - 1) * 32) 12; Start-Sleep 1; Shot ("26-right-" + $i); Tap $cx 400; Start-Sleep 1 }

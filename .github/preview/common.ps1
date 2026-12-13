@@ -27,7 +27,7 @@ function Drag($x1, $y1, $x2, $y2, $ms, $hold = 0) {
 function Tap($x, $y) { [U]::SetCursorPos($x, $y); [U]::mouse_event(2,0,0,0,[IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(4,0,0,0,[IntPtr]::Zero) }
 
 function RClick($x, $y) { [U]::SetCursorPos($x, $y); [U]::mouse_event(8,0,0,0,[IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(16,0,0,0,[IntPtr]::Zero) }
-function Move($x, $y) { [U]::SetCursorPos($x, $y) }
+function MoveTo($x, $y) { [U]::SetCursorPos($x, $y) }
 function Esc { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") }
 $dir = "$env:APPDATA\Macify"; New-Item -ItemType Directory -Force $dir | Out-Null
 $cx = [int]($b.Width / 2); $h = $b.Height; $w = $b.Width
