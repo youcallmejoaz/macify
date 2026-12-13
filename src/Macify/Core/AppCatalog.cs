@@ -128,7 +128,13 @@ public static class AppCatalog
             if (target.StartsWith(@"shell:AppsFolder\", StringComparison.OrdinalIgnoreCase))
                 Process.Start(new ProcessStartInfo("explorer.exe", target) { UseShellExecute = true });
             else
-                Process.Start(new ProcessStartInfo(target) { UseShellExecute = true, Arguments = args ?? "" });
+            {
+                var psi = new ProcessStartInfo(target) { UseShellExecute = true, Arguments = args ?? "" };
+                // many apps expect to start in their own folder, not Macify's
+                if (System.IO.Path.IsPathRooted(target) && System.IO.File.Exists(target))
+                    psi.WorkingDirectory = System.IO.Path.GetDirectoryName(target) ?? "";
+                Process.Start(psi);
+            }
         }
         catch (Exception ex) { Log.Error("launch " + target, ex); }
     }

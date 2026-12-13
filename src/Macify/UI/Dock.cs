@@ -95,13 +95,25 @@ public sealed class DockBar
 
         _canvas.MouseMove += (_, e) =>
         {
-            if (_pressTile != null) { DragMove(e.GetPosition(_canvas)); return; }
+            if (_pressTile != null)
+            {
+                if (e.LeftButton != MouseButtonState.Pressed) { CancelPress(); return; }
+                DragMove(e.GetPosition(_canvas)); return;
+            }
             _mouseX = e.GetPosition(_canvas).X;
             StartAnimating();
         };
         _canvas.MouseLeave += (_, _) => { if (_dragging) return; _mouseX = double.NaN; _label.Visibility = Visibility.Hidden; StartAnimating(); };
-        _canvas.MouseLeftButtonUp += (_, e) => EndDrag(e.GetPosition(_canvas));
-        _win.DragOver += (_, e) => { e.Effects = DragDropEffects.Link; e.Handled = true; };
+        _canvas.MouseLeftButtonUp += (_, e) => OnRelease(e.GetPosition(_canvas));
+        _canvas.LostMouseCapture += (_, _) => { if (_pressTile != null && !_releasing) CancelPress(); };
+        _bg.MouseRightButtonUp += (_, e) => { ShowDockMenu(); e.Handled = true; };
+        _hitArea.MouseRightButtonUp += (_, e) => { ShowDockMenu(); e.Handled = true; };
+        _win.DragOver += (_, e) =>
+        {
+            bool overTrash = VisualTreeHelper.HitTest(_canvas, e.GetPosition(_canvas))?.VisualHit is Image im && _tiles.Any(t => t.Kind == "trash" && t.Img == im);
+            e.Effects = !e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.None : overTrash ? DragDropEffects.Move : DragDropEffects.Link;
+            e.Handled = true;
+        };
         _win.Drop += OnDrop;
 
         _refreshDebounce = new DispatcherTimer(TimeSpan.FromMilliseconds(150), DispatcherPriority.Background, (_, _) => { _refreshDebounce!.Stop(); Refresh(false); }, _win.Dispatcher);
@@ -152,8 +164,9 @@ public sealed class DockBar
     {
         if (_suppressed == suppressed) return;
         _suppressed = suppressed;
+        if (suppressed) CancelPress();
         _win.Visibility = suppressed ? Visibility.Hidden : Visibility.Visible;
-        if (!suppressed) WinChrome.ToTop(_win);
+        if (!suppressed) { WinChrome.ToTop(_win); RequestRefresh(); }
     }
 
     void ApplyMode()
@@ -197,7 +210,7 @@ public sealed class DockBar
         double cx = (_screen.Left + _screen.Right) / 2.0;
         double half = (_bg.Width / 2 + 24) * _scale;
         bool inX = p.X >= cx - half && p.X <= cx + half;
-        atEdge = inX && p.Y >= _screen.Bottom - 3;
+        atEdge = p.X >= _screen.Left && p.X < _screen.Right && p.Y >= _screen.Bottom - 2;
         double top = _screen.Bottom - (double.IsNaN(_mouseX) ? BgHeight + Gap : Base * Mag + DotArea + Gap) * _scale - 6;
         return inX && p.Y >= top && p.Y < _screen.Bottom;
     }
@@ -210,6 +223,8 @@ public sealed class DockBar
         if (fg == IntPtr.Zero || Native.IsIconic(fg) || !Native.IsWindowVisible(fg)) return false;
         string cls = Native.GetClass(fg);
         if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd") return false;
+        var mon = Native.MonitorBoundsFor(fg);
+        if (mon.Left != _screen.Left || mon.Top != _screen.Top || mon.Right != _screen.Right || mon.Bottom != _screen.Bottom) return false;
         if (Native.IsZoomed(fg)) return true;
         if (!Native.GetWindowRect(fg, out var r)) return false;
         double dockTop = _screen.Bottom - (BgHeight + Gap) * _scale;
@@ -285,6 +300,9 @@ public sealed class DockBar
         if (S.DockShowRecents) model.Add(new Tile { Kind = "downloads", Key = "downloads", Name = "Downloads" });
         if (S.DockShowTrash) model.Add(new Tile { Kind = "trash", Key = "trash", Name = "Recycle Bin" });
 
+        var seen = new HashSet<string>();
+        foreach (var m in model) { string k = m.Key; int n = 1; while (!seen.Add(m.Key)) m.Key = k + "#" + n++; }
+
         bool same = !force && model.Count == _tiles.Count && model.Select(t => t.Key).SequenceEqual(_tiles.Select(t => t.Key));
         if (same)
         {
@@ -293,16 +311,17 @@ public sealed class DockBar
                 var t = _tiles[i];
                 t.Windows = model[i].Windows;
                 t.Name = model[i].Name;
+                t.Pinned = model[i].Pinned;
                 double o = t.Windows.Count > 0 ? 1 : 0;
                 if (t.Dot.Opacity != o) t.Dot.Opacity = o;
                 if (t.Kind == "trash") UpdateTrash(t);
             }
             return;
         }
-        Rebuild(model);
+        Rebuild(model, force);
     }
 
-    void Rebuild(List<Tile> model)
+    void Rebuild(List<Tile> model, bool refreshIcons)
     {
         // keep existing visuals for tiles that survive so icons don't flicker
         var old = _tiles.ToDictionary(t => t.Key);
@@ -319,6 +338,11 @@ public sealed class DockBar
             {
                 existing.Windows = m.Windows; existing.Name = m.Name; existing.Pinned = m.Pinned;
                 existing.Dot.Opacity = m.Windows.Count > 0 ? 1 : 0;
+                if (refreshIcons)
+                {
+                    if (existing.Kind == "sep") existing.Line!.Height = Base * 0.8;
+                    else existing.Img.Source = IconFor(existing);
+                }
                 _tiles.Add(existing);
                 continue;
             }
@@ -353,26 +377,16 @@ public sealed class DockBar
         }
         var img = new Image { Width = Base, Height = Base, Stretch = Stretch.Uniform, RenderTransform = t.Bounce, Cursor = Cursors.Arrow };
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-        img.Source = t.Kind switch
-        {
-            "trash" => TrashIcon(),
-            "downloads" => IconLoader.Get(DownloadsPath(), IconPixels),
-            _ => t.Pinned != null
-                ? IconLoader.ForApp(t.Pinned.ExePath, t.Pinned.Aumid, t.Pinned.Launch, IconPixels)
-                : IconLoader.ForApp(t.Windows.FirstOrDefault()?.ExePath, t.Windows.FirstOrDefault()?.Aumid, null, IconPixels),
-        };
         t.Img = img;
+        img.Source = IconFor(t);
         _canvas.Children.Add(img);
         _canvas.Children.Add(t.Dot);
 
         img.MouseEnter += (_, _) => { if (!_dragging) ShowLabel(t); };
-        img.MouseLeftButtonDown += (_, e) => { _pressTile = t; _pressPoint = e.GetPosition(_canvas); e.Handled = true; };
-        img.MouseLeftButtonUp += (_, e) =>
+        img.MouseLeftButtonDown += (_, e) =>
         {
-            if (_dragging) return;
-            bool wasPressed = _pressTile == t;
-            _pressTile = null;
-            if (wasPressed) Click(t);
+            _pressTile = t; _pressPoint = e.GetPosition(_canvas);
+            Mouse.Capture(_canvas); // every release comes back to us, even outside the Dock
             e.Handled = true;
         };
         img.MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle) LaunchNew(t); };
@@ -386,6 +400,39 @@ public sealed class DockBar
                 e.Handled = true;
             };
         }
+    }
+
+    ImageSource IconFor(Tile t)
+    {
+        ImageSource? src = null;
+        try
+        {
+            src = t.Kind switch
+            {
+                "trash" => TrashIcon(),
+                "downloads" => IconLoader.Get(DownloadsPath(), IconPixels),
+                _ => t.Pinned != null
+                    ? IconLoader.ForApp(t.Pinned.ExePath, t.Pinned.Aumid, t.Pinned.Launch, IconPixels)
+                    : IconLoader.ForApp(t.Windows.FirstOrDefault()?.ExePath, t.Windows.FirstOrDefault()?.Aumid, null, IconPixels),
+            };
+        }
+        catch (Exception ex) { Log.Error("dock icon " + t.Name, ex); }
+        return src ?? Placeholder(t.Name);
+    }
+
+    /// <summary>Rounded square with the app's initial, so a tile is never an invisible, unclickable gap.</summary>
+    static ImageSource Placeholder(string name)
+    {
+        string letter = string.IsNullOrWhiteSpace(name) ? "?" : name.Trim()[..1].ToUpperInvariant();
+        var g = new DrawingGroup();
+        var bg = new LinearGradientBrush(Color.FromRgb(0x8E, 0x8E, 0x93), Color.FromRgb(0x63, 0x63, 0x66), 90);
+        g.Children.Add(new GeometryDrawing(bg, null, new RectangleGeometry(new Rect(4, 4, 56, 56), 13, 13)));
+        var text = new FormattedText(letter, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 30, Brushes.White, 1.0);
+        g.Children.Add(new GeometryDrawing(Brushes.White, null, text.BuildGeometry(new Point(32 - text.Width / 2, 32 - text.Height / 2))));
+        g.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 64, 64))));
+        var img = new DrawingImage(g); img.Freeze();
+        return img;
     }
 
     // ------------------------------------------------------------------ geometry
@@ -522,20 +569,22 @@ public sealed class DockBar
             if (t.Pinned != null) { BounceTile(t); AppCatalog.Launch(t.Pinned.Launch); }
             return;
         }
-        IntPtr front = WindowTracker.LastExternalForeground;
-        bool isFront = live.Any(w => w.Hwnd == front);
-        if (isFront && live.All(w => !w.Minimized))
+        // like macOS: bring the app forward; if every window is minimised, restore them all
+        if (live.All(w => Native.IsIconic(w.Hwnd)))
         {
-            foreach (var w in live) WindowTracker.Minimize(w.Hwnd); // click the active app again → hide it
+            foreach (var w in live.AsEnumerable().Reverse().Skip(1)) Native.ShowWindowAsync(w.Hwnd, Native.SW_RESTORE);
+            WindowTracker.Activate(live[0].Hwnd);
             return;
         }
-        if (live.All(w => w.Minimized)) foreach (var w in live.AsEnumerable().Reverse()) Native.ShowWindowAsync(w.Hwnd, Native.SW_RESTORE);
-        WindowTracker.Activate(live[0].Hwnd);
+        var target = live.FirstOrDefault(w => !Native.IsIconic(w.Hwnd)) ?? live[0];
+        WindowTracker.Activate(target.Hwnd);
     }
 
     void LaunchNew(Tile t)
     {
-        string? target = t.Pinned?.Launch ?? t.Windows.FirstOrDefault()?.ExePath;
+        var first = t.Windows.FirstOrDefault();
+        string? target = t.Pinned?.Launch
+            ?? (first != null && first.IsStoreApp && !string.IsNullOrEmpty(first.Aumid) ? @"shell:AppsFolder\" + first.Aumid : first?.ExePath);
         if (string.IsNullOrEmpty(target)) return;
         BounceTile(t);
         AppCatalog.Launch(target);
@@ -593,6 +642,22 @@ public sealed class DockBar
         Ui.ShowMenu(menu, t.Img, PlacementMode.Top, -10, -4);
     }
 
+    void ShowDockMenu()
+    {
+        _label.Visibility = Visibility.Hidden;
+        var items = new List<object>
+        {
+            Ui.Item("Turn Magnification " + (S.DockMagnify ? "Off" : "On"), () => { S.DockMagnify = !S.DockMagnify; Settings.Commit(); }),
+            Ui.Item("Automatically Hide", () => { S.DockMode = S.DockMode == "AutoHide" ? "Smart" : "AutoHide"; Settings.Commit(); }, isChecked: S.DockMode == "AutoHide"),
+            Ui.Sep(),
+            Ui.Item("Dock Settings…", () => Shell.Current?.OpenSettings()),
+        };
+        var menu = Ui.Menu(items);
+        _menuOpen = true;
+        menu.Closed += (_, _) => { _menuOpen = false; _mouseX = double.NaN; StartAnimating(); };
+        Ui.ShowMenu(menu, _bg, PlacementMode.MousePoint, 0, 0);
+    }
+
     void TogglePin(Tile t)
     {
         var pins = S.Pinned ??= new List<DockItem>();
@@ -648,17 +713,41 @@ public sealed class DockBar
         return pinCount - 1;
     }
 
-    void EndDrag(Point p)
+    bool _releasing;
+
+    void OnRelease(Point p)
     {
-        if (!_dragging) { _pressTile = null; return; }
-        Mouse.Capture(null);
-        _dragging = false;
-        var t = _pressTile!;
+        var t = _pressTile;
+        if (t == null) return;
+        _releasing = true;
+        try { Mouse.Capture(null); } finally { _releasing = false; }
         _pressTile = null;
-        t.Img.Opacity = 1;
-        if (_pressPoint.Y - p.Y > Base * 1.5 && t.Pinned != null) S.Pinned!.Remove(t.Pinned);
-        Settings.Commit();
+        if (_dragging)
+        {
+            _dragging = false;
+            t.Img.Opacity = 1;
+            if (_pressPoint.Y - p.Y > Base * 1.5 && t.Pinned != null) S.Pinned!.Remove(t.Pinned);
+            Settings.Commit();
+            return;
+        }
+        if (TileAt(p) == t) Click(t);
     }
+
+    void CancelPress()
+    {
+        var t = _pressTile;
+        _pressTile = null;
+        if (Mouse.Captured == _canvas) { _releasing = true; try { Mouse.Capture(null); } finally { _releasing = false; } }
+        if (_dragging && t != null)
+        {
+            _dragging = false;
+            t.Img.Opacity = 1;
+            Settings.Commit(); // keep whatever order was reached
+        }
+    }
+
+    Tile? TileAt(Point p) =>
+        VisualTreeHelper.HitTest(_canvas, p)?.VisualHit is Image im ? _tiles.FirstOrDefault(x => x.Img == im && x.Kind != "sep") : null;
 
     void OnDrop(object sender, DragEventArgs e)
     {
