@@ -336,7 +336,6 @@ public sealed class Shell
     /// <summary>iPad: apps open full screen, and the home bar shows only over an app.</summary>
     void TabletForeground(IntPtr hwnd)
     {
-        Log.Info($"tablet fg: {Native.GetClass(hwnd)} iconic={Native.IsIconic(hwnd)}");
         if (_indicator == null) return;
         if (WindowTracker.IsAppWindow(hwnd) && !WindowTracker.IsOwn(hwnd))
         {
@@ -350,11 +349,10 @@ public sealed class Shell
     /// which would hide the home screen too.</summary>
     public void GoHome()
     {
-        Log.Info("go home");
         _cc?.HidePanel(); _nc?.HidePanel();
         if (_mc != null) _mc.CloseAnimated();
         foreach (var w in WindowTracker.GetAppWindows())
-            if (!w.Minimized) { Log.Info("minimize " + Native.GetClass(w.Hwnd)); Native.ShowWindowAsync(w.Hwnd, 6 /*SW_MINIMIZE*/); }
+            if (!w.Minimized) Native.ShowWindowAsync(w.Hwnd, 6 /*SW_MINIMIZE*/);
         _indicator?.Hide();
         _dock?.Peek();
     }
