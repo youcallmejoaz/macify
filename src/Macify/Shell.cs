@@ -228,6 +228,7 @@ public sealed class Shell
     {
         WindowTracker.NoteForeground(hwnd);
         _menuBar?.OnForegroundChanged();
+        if (_tablet && Settings.Current.DebugPager) { Native.GetWindowThreadProcessId(hwnd, out uint dp); Log.Info($"fg event: {Native.GetClass(hwnd)} / {Native.GetProcessPath(dp)}"); }
         if (_tablet && IsWindowsStart(hwnd)) { CloseStartAndGoHome(); return; }
         if (_tablet) TabletForeground(hwnd);
         CheckFullscreen();
@@ -376,10 +377,17 @@ public sealed class Shell
     DispatcherTimer? _tabletWatch;
     IntPtr _watchFg;
 
+    IntPtr _seenFg;
     void TabletWatch()
     {
         if (_indicator == null || TabletSwitcher.Current != null) return;
         var fg = Native.GetForegroundWindow();
+        if (fg != _seenFg)
+        {
+            _seenFg = fg;
+            if (Settings.Current.DebugPager) { Native.GetWindowThreadProcessId(fg, out uint pid); Log.Info($"fg: {Native.GetClass(fg)} / {Native.GetProcessPath(pid)}"); }
+            if (IsWindowsStart(fg)) { CloseStartAndGoHome(); return; }
+        }
         bool app = IsTabletApp(fg);
         if (app == _indicator.IsVisible && fg == _watchFg) return;
         if ((DateTime.Now - _homeAt).TotalMilliseconds < 1200) return; // windows are still on their way down

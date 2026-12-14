@@ -1,6 +1,6 @@
 $out = "shots/tablet"
 . "$PSScriptRoot/common.ps1"
-'{"TabletUI":"On","StartAtLogin":false}' | Set-Content "$dir\settings.json"
+'{"TabletUI":"On","StartAtLogin":false,"DebugPager":true}' | Set-Content "$dir\settings.json"
 Start-Process dist\Macify.exe -ArgumentList '--portable','--startup'
 Start-Sleep 25
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3; Shot "01-home"
