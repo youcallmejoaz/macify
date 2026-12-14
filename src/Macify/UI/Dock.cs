@@ -514,7 +514,7 @@ public sealed class DockBar
             {
                 "trash" => TrashIcon(),
                 "downloads" => IconLoader.Get(DownloadsPath(), IconPixels),
-                "launchpad" => LaunchpadIcon(),
+                "launchpad" => _tablet ? AppLibraryIcon() : LaunchpadIcon(),
                 _ => t.Pinned != null
                     ? IconLoader.ForApp(t.Pinned.ExePath, t.Pinned.Aumid, t.Pinned.Launch, IconPixels)
                     : IconLoader.ForApp(t.Windows.FirstOrDefault()?.ExePath, t.Windows.FirstOrDefault()?.Aumid, null, IconPixels),
@@ -523,6 +523,25 @@ public sealed class DockBar
         }
         catch (Exception ex) { Log.Error("dock icon " + t.Name, ex); }
         return src ?? Placeholder(t.Name);
+    }
+
+    static ImageSource? _libraryIcon;
+    /// <summary>iPad's App Library icon: a frosted square holding four little app squares.</summary>
+    static ImageSource AppLibraryIcon()
+    {
+        if (_libraryIcon != null) return _libraryIcon;
+        var g = new DrawingGroup();
+        g.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 64, 64))));
+        g.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF)), new Pen(new SolidColorBrush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)), 0.6), IconStyler.Squircle(new Rect(5.12, 4.4, 53.76, 53.76))));
+        var colors = new[] { (0x0A84FF, 0x64D2FF), (0x30D158, 0x34C759), (0xFF9F0A, 0xFFD60A), (0xFF375F, 0xBF5AF2) };
+        for (int i = 0; i < 4; i++)
+        {
+            var (c1, c2) = colors[i];
+            var b = new LinearGradientBrush(Color.FromRgb((byte)(c2 >> 16), (byte)(c2 >> 8), (byte)c2), Color.FromRgb((byte)(c1 >> 16), (byte)(c1 >> 8), (byte)c1), 90);
+            g.Children.Add(new GeometryDrawing(b, null, new RectangleGeometry(new Rect(14 + (i % 2) * 19, 13.3 + (i / 2) * 19, 16, 16), 4.5, 4.5)));
+        }
+        var img = new DrawingImage(g); img.Freeze();
+        return _libraryIcon = img;
     }
 
     static ImageSource? _launchpadIcon;

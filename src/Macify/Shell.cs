@@ -34,7 +34,7 @@ public sealed class Shell
     bool _quitting;
     // iPad layout (360° convertible folded into tablet)
     bool _tablet;
-    LaunchpadWindow? _home;
+    IPadHomeWindow? _home;
     HomeIndicator? _indicator;
     DispatcherTimer? _tabletDebounce;
 
@@ -219,7 +219,7 @@ public sealed class Shell
         {
             // rotated (portrait ⇄ landscape): rebuild the home grid for the new shape
             _home?.CloseHome();
-            _home = LaunchpadWindow.CreateHome();
+            _home = IPadHomeWindow.Create();
             if (_indicator?.IsVisible == true) _indicator.Show();
         }
     }, DispatcherPriority.Background);
@@ -326,7 +326,7 @@ public sealed class Shell
             if (want)
             {
                 LaunchpadWindow.Current?.Dismiss();
-                _home ??= LaunchpadWindow.CreateHome();
+                _home ??= IPadHomeWindow.Create();
                 _indicator ??= new HomeIndicator(this);
                 var fg = Native.GetForegroundWindow();
                 TabletMode.MaximizeIfApp(fg);
@@ -398,6 +398,7 @@ public sealed class Shell
             if (!w.Minimized) { AppSnapshots.Capture(w.Hwnd); Native.ShowWindowAsync(w.Hwnd, 6 /*SW_MINIMIZE*/); }
         _tabletLastApp = IntPtr.Zero;
         _indicator?.Hide();
+        _home?.Reset();
         _dock?.Peek();
     }
 
@@ -408,8 +409,11 @@ public sealed class Shell
     {
         if (_mc != null) return;
         _cc?.HidePanel(); _nc?.HidePanel();
+        if (_tablet && _home != null) { TabletSwitcher.Current?.CloseQuietly(); GoHome(); _home.ShowLibrary(); return; } // iPad: App Library, not Launchpad
         LaunchpadWindow.Toggle();
     }
+
+    public void ReloadDock() => _dock?.Reload();
 
     public void ToggleSpotlight() { _spotlight ??= new SpotlightWindow(); _spotlight.Toggle(); }
     public void ToggleControlCenter() { _cc ??= new ControlCenterWindow(this); _cc.Toggle(); }
