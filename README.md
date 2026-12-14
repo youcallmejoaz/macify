@@ -89,7 +89,8 @@ Dock and Launchpad icons get the macOS squircle tile, margin and soft shadow. Sq
 
 Fold the screen back and Macify switches to an iPad layout; fold it again and the Mac layout returns.
 
-- **Home screen**: your apps in pages behind everything; swipe sideways to change page, tap to open. Rotating the device re-flows the grid.
+- **Home Screen** (iPadOS layout, 6×5 landscape / 5×6 portrait): only the apps you keep there, with Calendar and Battery widgets on page one. Touch and hold to jiggle: tap − to remove an app, drag to rearrange, tap Done. Swipe down for Search.
+- **App Library**: the page after your last Home Screen page, or the Dock's App Library icon. Every app sorted into category boxes (Suggestions, Recently Added, Productivity & Finance, Creativity…); tap the small icon cluster to see the whole category; tap the search field for an A–Z list. Touch and hold an app to add it to the Home Screen or Dock.
 - **Status bar**: clear with white text on the home screen; over an app it takes the colour of the app's top edge. Tap or swipe down on the right for Control Centre, on the left for Notifications.
 - **Dock**: like iPad, your pinned apps plus up to 3 recent ones and App Library. It always fits the screen width, portrait included; icons shrink, and if needed the last pins drop off. Hides over apps.
 - **App switcher**: full-screen row of big live app cards, including apps you left by going home. Swipe sideways to scroll, tap to open, flick a card up to close it, tap empty space to go home.

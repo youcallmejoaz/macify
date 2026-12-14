@@ -399,7 +399,7 @@ public sealed class IPadHomeWindow : Window
         {
             var (p, charging, _) = Battery.Get();
             bolt.Visibility = charging ? Visibility.Visible : Visibility.Hidden;
-            if (p < 0) { pct.Text = "Plugged in"; arc.Data = Arc(ring, ring * 0.11, 1); return; }
+            if (p < 0) { pct.Text = "Plugged in"; pct.FontSize = side * 0.09; arc.Data = Arc(ring, ring * 0.11, 1); return; }
             pct.Text = p + "%";
             arc.Stroke = p <= 20 && !charging ? Frozen(Color.FromRgb(0xFF, 0x3B, 0x30)) : Frozen(Color.FromRgb(0x34, 0xC7, 0x59));
             arc.Data = Arc(ring, ring * 0.11, p / 100.0);
