@@ -416,6 +416,7 @@ public sealed class Shell
     public void ReloadDock() => _dock?.Reload();
     public bool DockContains(Point screen) => _dock?.Contains(screen) == true;
     public void PinToDock(DockItem item, double screenX) => _dock?.PinAt(item, screenX);
+    public void PlaceOnHome(DockItem item, Point screen) => _home?.PlaceApp(item, screen);
 
     public void ToggleSpotlight() { _spotlight ??= new SpotlightWindow(); _spotlight.Toggle(); }
     public void ToggleControlCenter() { _cc ??= new ControlCenterWindow(this); _cc.Toggle(); }
