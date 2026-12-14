@@ -45,6 +45,7 @@ public sealed class Settings
     public List<string>? RecentApps { get; set; }
     /// <summary>Launchpad arrangement (AppsFolder ids), set by dragging icons in jiggle mode.</summary>
     public List<string>? LaunchpadOrder { get; set; }
+    public bool DebugPager { get; set; }
 
     // Menu bar
     public bool MenuBarEnabled { get; set; } = true;

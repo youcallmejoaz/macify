@@ -5,7 +5,7 @@ using System; using System.Runtime.InteropServices;
 public static class W { [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); }
 "@
 function Glide($x1, $y1, $x2, $y2) { for ($i = 0; $i -le 10; $i++) { MoveTo ([int]($x1 + ($x2 - $x1) * $i / 10)) ([int]($y1 + ($y2 - $y1) * $i / 10)); Start-Sleep -Milliseconds 30 } }
-'{"TabletUI":"Off","StartAtLogin":false,"CornerTopLeft":"MissionControl","CornerBottomLeft":"Launchpad"}' | Set-Content "$dir\settings.json"
+'{"TabletUI":"Off","StartAtLogin":false,"CornerTopLeft":"MissionControl","CornerBottomLeft":"Launchpad","DebugPager":true}' | Set-Content "$dir\settings.json"
 Start-Process dist\Macify.exe -ArgumentList '--portable','--settings'
 Start-Sleep 20; Shot "01-settings-general"
 $pages = 'appearance','dock','menubar','spotlight','notifications','missioncontrol','keyboard','wallpaper','cursors','quicklook','about'

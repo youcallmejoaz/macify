@@ -50,6 +50,7 @@ public sealed class WheelPager
     bool Feed(int delta)
     {
         if (delta == 0) return false;
+        if (Macify.Core.Settings.Current.DebugPager) Macify.Core.Log.Info($"pager {delta} off={_offset:0} locked={_locked} page={_page()}");
         // a real wheel sends whole notches (multiples of 120): one notch, one page
         if (delta % 120 == 0 && !_settle.IsEnabled && _offset == 0)
         {
@@ -72,6 +73,7 @@ public sealed class WheelPager
 
     void Commit(int dir)
     {
+        if (Macify.Core.Settings.Current.DebugPager) Macify.Core.Log.Info($"pager commit {dir}");
         _locked = true;
         _offset = 0;
         _go(Math.Clamp(_page() + dir, 0, _pages() - 1));
@@ -85,6 +87,7 @@ public sealed class WheelPager
             double w = _win.ActualWidth > 0 ? _win.ActualWidth : _win.Width;
             bool atEnd = (_page() == 0 && _offset < 0) || (_page() >= _pages() - 1 && _offset > 0);
             int dir = !atEnd && Math.Abs(_offset) > w * 0.12 ? Math.Sign(_offset) : 0;
+            if (Macify.Core.Settings.Current.DebugPager) Macify.Core.Log.Info($"pager settle {dir} off={_offset:0}");
             _go(Math.Clamp(_page() + dir, 0, _pages() - 1));
         }
         _offset = 0;
