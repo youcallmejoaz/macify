@@ -409,11 +409,13 @@ public sealed class Shell
     {
         if (_mc != null) return;
         _cc?.HidePanel(); _nc?.HidePanel();
-        if (_tablet && _home != null) { TabletSwitcher.Current?.CloseQuietly(); GoHome(); _home.ShowLibrary(); return; } // iPad: App Library, not Launchpad
+        if (_tablet) { TabletSwitcher.Current?.CloseQuietly(); GoHome(); return; } // tablet: the home screen is Launchpad
         LaunchpadWindow.Toggle();
     }
 
     public void ReloadDock() => _dock?.Reload();
+    public bool DockContains(Point screen) => _dock?.Contains(screen) == true;
+    public void PinToDock(DockItem item, double screenX) => _dock?.PinAt(item, screenX);
 
     public void ToggleSpotlight() { _spotlight ??= new SpotlightWindow(); _spotlight.Toggle(); }
     public void ToggleControlCenter() { _cc ??= new ControlCenterWindow(this); _cc.Toggle(); }
