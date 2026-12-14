@@ -108,13 +108,16 @@ public sealed class DockBar
                 DragMove(e.GetPosition(_canvas)); return;
             }
             _mouseX = e.GetPosition(_canvas).X;
+            var over = ColumnTile(e.GetPosition(_canvas));
+            if (over != null && (over != _labelTile || _label.Visibility != Visibility.Visible) && !_tablet) ShowLabel(over);
             StartAnimating();
         };
         _canvas.MouseLeave += (_, _) => { if (_dragging) return; _mouseX = double.NaN; _label.Visibility = Visibility.Hidden; StartAnimating(); };
         _canvas.MouseLeftButtonUp += (_, e) => OnRelease(e.GetPosition(_canvas));
         _canvas.LostMouseCapture += (_, _) => { if (_pressTile != null && !_releasing) CancelPress(); };
         _bg.MouseRightButtonUp += (_, e) => { ShowDockMenu(); e.Handled = true; };
-        _hitArea.MouseRightButtonUp += (_, e) => { ShowDockMenu(); e.Handled = true; };
+        _hitArea.MouseRightButtonUp += (_, e) => { var ct = ColumnTile(e.GetPosition(_canvas)); if (ct != null) ShowContextMenu(ct); else ShowDockMenu(); e.Handled = true; };
+        _hitArea.MouseLeftButtonDown += (_, e) => { var ct = ColumnTile(e.GetPosition(_canvas)); if (ct != null) Press(ct, e); };
         _win.DragOver += (_, e) =>
         {
             bool overTrash = VisualTreeHelper.HitTest(_canvas, e.GetPosition(_canvas))?.VisualHit is Image im && _tiles.Any(t => t.Kind == "trash" && t.Img == im);
@@ -441,12 +444,7 @@ public sealed class DockBar
         _canvas.Children.Add(t.Dot);
 
         img.MouseEnter += (_, _) => { if (!_dragging && !t.Removing) ShowLabel(t); };
-        img.MouseLeftButtonDown += (_, e) =>
-        {
-            _pressTile = t; _pressPoint = e.GetPosition(_canvas);
-            Mouse.Capture(_canvas); // every release comes back to us, even outside the Dock
-            e.Handled = true;
-        };
+        img.MouseLeftButtonDown += (_, e) => Press(t, e);
         img.MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle) LaunchNew(t); };
         img.MouseRightButtonUp += (_, e) => { if (!t.Removing) ShowContextMenu(t); e.Handled = true; };
         if (t.Kind == "trash")
@@ -919,7 +917,28 @@ public sealed class DockBar
     }
 
     Tile? TileAt(Point p) =>
-        VisualTreeHelper.HitTest(_canvas, p)?.VisualHit is Image im ? _tiles.FirstOrDefault(x => x.Img == im && x.Kind != "sep" && !x.Removing) : null;
+        (VisualTreeHelper.HitTest(_canvas, p)?.VisualHit is Image im ? _tiles.FirstOrDefault(x => x.Img == im && x.Kind != "sep" && !x.Removing) : null)
+        ?? ColumnTile(p);
+
+    /// <summary>Like macOS, the whole column of the Dock belongs to an icon, gaps included: no dead spots between icons.</summary>
+    Tile? ColumnTile(Point p)
+    {
+        if (p.Y < Canvas.GetTop(_hitArea) || p.Y > _winH - Gap) return null;
+        foreach (var t in _tiles)
+        {
+            if (t.Kind == "sep" || t.Removing) continue;
+            double half = t.Width(t.Size) / 2;
+            if (p.X >= t.X - half && p.X < t.X + half) return t;
+        }
+        return null;
+    }
+
+    void Press(Tile t, MouseButtonEventArgs e)
+    {
+        _pressTile = t; _pressPoint = e.GetPosition(_canvas);
+        Mouse.Capture(_canvas); // every release comes back to us, even outside the Dock
+        e.Handled = true;
+    }
 
     void OnDrop(object sender, DragEventArgs e)
     {
