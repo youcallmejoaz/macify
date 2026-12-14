@@ -236,7 +236,7 @@ public sealed class DockBar
         bool pointerOver = PointerOverDock(out bool atEdge);
         // a finger leaves the pointer parked where it last touched: in tablet mode only a press counts as "over"
         if (_tablet && (Native.GetAsyncKeyState(0x01) & 0x8000) == 0) { pointerOver = false; atEdge = false; }
-        bool wantHidden = Mode == "AutoHide" || FrontWindowOverlaps();
+        bool wantHidden = _tablet ? AppInFront() : Mode == "AutoHide" || FrontWindowOverlaps();
         if (!wantHidden) { _leftAt = DateTime.MaxValue; SetHidden(false); return; }
         if (_hidden)
         {
@@ -258,6 +258,24 @@ public sealed class DockBar
         atEdge = p.X >= _screen.Left && p.X < _screen.Right && p.Y >= _screen.Bottom - 2;
         double top = _screen.Bottom - (double.IsNaN(_mouseX) ? BgHeight + Gap : Base * Mag + DotArea + Gap) * _scale - 6;
         return inX && p.Y >= top && p.Y < _screen.Bottom;
+    }
+
+    /// <summary>Tablet: the Dock hides only while a real app is on screen in front; on the home screen it always shows,
+    /// whatever shell window (Start, Task View, a dialog) took the focus last.</summary>
+    static bool AppInFront()
+    {
+        IntPtr fg = Native.GetForegroundWindow();
+        if (fg == IntPtr.Zero || WindowTracker.IsOwn(fg)) fg = WindowTracker.LastExternalForeground;
+        return fg != IntPtr.Zero && Native.IsWindowVisible(fg) && !Native.IsIconic(fg) && !Native.IsCloaked(fg) && WindowTracker.IsAppWindow(fg);
+    }
+
+    /// <summary>Tablet watchdog: on the home screen the Dock must be there.</summary>
+    public void EnsureOnHome()
+    {
+        if (!_tablet || _dragging || _menuOpen || AppInFront()) return;
+        if (_suppressed) SetSuppressed(false);
+        if (_hidden) SetHidden(false);
+        if (!_win.IsVisible) _win.Show();
     }
 
     /// <summary>True when the front app window is maximised or covers the Dock's area.</summary>
