@@ -570,8 +570,8 @@ public sealed class IPadHomeWindow : Window
             t.Stop();
             Native.AddExStyle(h, Native.WS_EX_NOACTIVATE);
             Native.SetWindowPos(h, Native.HWND_NOTOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
-            Native.SetWindowPos(h, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
             _allowTop = false;
+            Native.SetWindowPos(h, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE); // KeepAtBottom puts it just above the desktop
         };
         t.Start();
     }
@@ -582,7 +582,16 @@ public sealed class IPadHomeWindow : Window
         if (msg == WM_WINDOWPOSCHANGING && !_allowTop)
         {
             var pos = System.Runtime.InteropServices.Marshal.PtrToStructure<WINDOWPOS>(l);
-            if ((pos.flags & 0x4 /*SWP_NOZORDER*/) == 0) { pos.hwndInsertAfter = Native.HWND_BOTTOM; System.Runtime.InteropServices.Marshal.StructureToPtr(pos, l, false); }
+            if ((pos.flags & 0x4 /*SWP_NOZORDER*/) == 0)
+            {
+                // "bottom" means just above Windows' desktop: after Show desktop the desktop window sits higher than usual,
+                // and the very bottom would be underneath it
+                IntPtr desk = Native.FindWindow("Progman", null);
+                IntPtr above = desk == IntPtr.Zero ? IntPtr.Zero : Native.GetWindow(desk, 3 /*GW_HWNDPREV*/);
+                if (above == hwnd) pos.flags |= 0x4; // already there
+                else pos.hwndInsertAfter = above != IntPtr.Zero ? above : Native.HWND_BOTTOM;
+                System.Runtime.InteropServices.Marshal.StructureToPtr(pos, l, false);
+            }
         }
         return IntPtr.Zero;
     }
