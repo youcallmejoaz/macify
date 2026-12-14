@@ -228,9 +228,29 @@ public sealed class Shell
     {
         WindowTracker.NoteForeground(hwnd);
         _menuBar?.OnForegroundChanged();
+        if (_tablet && IsWindowsStart(hwnd)) { CloseStartAndGoHome(); return; }
         if (_tablet) TabletForeground(hwnd);
         CheckFullscreen();
         _dock?.RequestRefresh();
+    }
+
+    /// <summary>The Windows Start menu (it comes up when Windows takes a swipe from the bottom edge).</summary>
+    static bool IsWindowsStart(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || Native.GetClass(hwnd) != "Windows.UI.Core.CoreWindow") return false;
+        Native.GetWindowThreadProcessId(hwnd, out uint pid);
+        var exe = Native.GetProcessPath(pid) ?? "";
+        return exe.EndsWith("StartMenuExperienceHost.exe", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Tablet mode has no Start menu: a swipe up from the bottom always means "go home", even when
+    /// Windows grabbed the swipe first. (Choosing "Start" for the Windows key in Settings keeps Start.)</summary>
+    void CloseStartAndGoHome()
+    {
+        if (Settings.Current.WinKeyAction == "Start") return;
+        Log.Info("tablet: Start menu came up, closing it and going home");
+        Native.Send(Native.Key(0x1B, false), Native.Key(0x1B, true)); // Esc closes Start at once
+        Application.Current.Dispatcher.BeginInvoke(() => { TabletSwitcher.Current?.CloseQuietly(); GoHome(); }, DispatcherPriority.Background);
     }
 
     public void OnFullscreenHint(bool fullscreen) => CheckFullscreen();
@@ -326,6 +346,7 @@ public sealed class Shell
             if (want)
             {
                 LaunchpadWindow.Current?.Dismiss();
+                Taskbar.SetWindowsTouchGestures(false);
                 _home ??= IPadHomeWindow.Create();
                 _indicator ??= new HomeIndicator(this);
                 var fg = Native.GetForegroundWindow();
@@ -339,6 +360,7 @@ public sealed class Shell
             else
             {
                 _tabletWatch?.Stop();
+                Taskbar.SetWindowsTouchGestures(true);
                 _indicator?.Close(); _indicator = null;
                 _home?.CloseHome(); _home = null;
                 TabletSwitcher.Current?.CloseQuietly();
@@ -450,6 +472,7 @@ public sealed class Shell
     public void RestoreSystem()
     {
         try { Taskbar.Restore(); } catch (Exception ex) { Log.Error("restore taskbar", ex); }
+        try { Taskbar.SetWindowsTouchGestures(true); } catch { }
         try { Notifications.Stop(); } catch (Exception ex) { Log.Error("restore banners", ex); }
         try { Personalize.RestoreAll(); } catch (Exception ex) { Log.Error("restore personalize", ex); }
         try { if (_spotlightHotkeyRegistered && _hotkeyWindow != null) Native.UnregisterHotKey(_hotkeyWindow.Handle, HotkeySpotlight); } catch { }
@@ -459,6 +482,7 @@ public sealed class Shell
     public void EmergencyRestore()
     {
         try { Taskbar.Restore(); } catch { }
+        try { Taskbar.SetWindowsTouchGestures(true); } catch { }
         try { NotificationService.RestoreWindowsBanners(); } catch { }
     }
 
