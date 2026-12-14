@@ -55,7 +55,10 @@ Built to run at login: event-driven (no busy polling), the app catalog loads abo
 ## Launchpad (replaces Start)
 
 Tap the Windows key (or Ctrl+Esc) and Launchpad opens instead of the Start menu: every installed app in a paged grid over your blurred wallpaper.
-- Type to search, arrow keys to move, Enter to open, Esc to close. Scroll or click the dots to change page.
+- **Change page**: swipe two fingers left/right on the touchpad (the pages follow your fingers, like a Mac), one mouse-wheel notch, the arrow / Page keys, or click the dots.
+- **Open / close**: Windows key, the Dock icon, a hot corner, or pinch four fingers together; spread four fingers (or Esc, or click empty space) to close.
+- **Rearrange**: click and hold an icon until they jiggle, then drag it; hold it at the screen edge to move it to another page. Esc or a click on empty space ends it. Your order is kept; new apps are added at the end.
+- Type to search, arrow keys to move, Enter to open.
 - Right-click an app: Keep in Dock, Show in File Explorer, Uninstall.
 - Also in the Dock (next to File Explorer), the Apple menu, and as a hot-corner action.
 - Windows-key shortcuts (Win+D, Win+E, Win+L, Win+V, Win+Shift+S…) still work. To get Start back: Settings › Keyboard › *Windows key opens* › Start menu.
