@@ -115,9 +115,12 @@ public sealed class DockBar
         _canvas.MouseLeave += (_, _) => { if (_dragging) return; _mouseX = double.NaN; _label.Visibility = Visibility.Hidden; StartAnimating(); };
         _canvas.MouseLeftButtonUp += (_, e) => OnRelease(e.GetPosition(_canvas));
         _canvas.LostMouseCapture += (_, _) => { if (_pressTile != null && !_releasing) CancelPress(); };
-        _bg.MouseRightButtonUp += (_, e) => { ShowDockMenu(); e.Handled = true; };
-        _hitArea.MouseRightButtonUp += (_, e) => { var ct = ColumnTile(e.GetPosition(_canvas)); if (ct != null) ShowContextMenu(ct); else ShowDockMenu(); e.Handled = true; };
-        _hitArea.MouseLeftButtonDown += (_, e) => { var ct = ColumnTile(e.GetPosition(_canvas)); if (ct != null) Press(ct, e); };
+        // clicks between icons land on the background or the hit strip: give them to the icon of that column
+        foreach (var gapTarget in new FrameworkElement[] { _bg, _hitArea })
+        {
+            gapTarget.MouseRightButtonUp += (_, e) => { var ct = ColumnTile(e.GetPosition(_canvas)); if (ct != null) ShowContextMenu(ct); else ShowDockMenu(); e.Handled = true; };
+            gapTarget.MouseLeftButtonDown += (_, e) => { var ct = ColumnTile(e.GetPosition(_canvas)); if (ct != null) Press(ct, e); };
+        }
         _win.DragOver += (_, e) =>
         {
             bool overTrash = VisualTreeHelper.HitTest(_canvas, e.GetPosition(_canvas))?.VisualHit is Image im && _tiles.Any(t => t.Kind == "trash" && t.Img == im);
