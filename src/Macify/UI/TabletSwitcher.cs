@@ -109,7 +109,6 @@ public sealed class TabletSwitcher : Window
 
         // front-most first = most recently used first, like iPad
         var wins = WindowTracker.GetAppWindows();
-        Log.Info($"switcher: {wins.Count} apps");
         foreach (var w in wins) AppSnapshots.Capture(w.Hwnd); // fresh pictures of what's on screen; minimised ones keep their last
         bool portrait = Height > Width;
         _cardH = Math.Round(Height * (portrait ? 0.40 : 0.56));
