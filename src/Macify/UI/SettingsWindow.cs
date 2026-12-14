@@ -211,6 +211,8 @@ public sealed class SettingsWindow : Window
     {
         Group();
         Toggle("Open Macify at login", s => s.StartAtLogin, (s, v) => s.StartAtLogin = v);
+        Toggle("Start instantly at login", s => s.InstantStartup, (s, v) => s.InstantStartup = v,
+            "Windows normally holds back login apps for several seconds. This lets them start as soon as the desktop appears (your other startup apps start sooner too).");
         Note("Macify lives in " + Installer.InstallDir + " and starts with Windows. If it ever crashes, it restarts itself.");
         Toggle("Hide the Windows taskbar", s => s.HideTaskbar, (s, v) => s.HideTaskbar = v,
             "The Dock and menu bar replace it. Tray icons (OneDrive, Discord…) aren't reachable while it's hidden; press Win+B then Enter, or turn this off.");

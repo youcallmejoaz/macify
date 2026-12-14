@@ -83,7 +83,7 @@ public sealed class Shell
         Personalize.Start(); // also runs the wallpaper guard
         _watch.Start();
         OnForeground(Native.GetForegroundWindow());
-        Log.Info("Macify started");
+        Log.Info($"Macify started in {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds:0} ms");
     }
 
     // ------------------------------------------------------------------ apply settings

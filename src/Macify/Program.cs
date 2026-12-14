@@ -9,6 +9,8 @@ namespace Macify;
 
 public static class Program
 {
+    static System.Threading.Timer? _calmDown; // kept referenced so it isn't collected before it fires
+
     static bool Has(string[] args, string flag) => Array.Exists(args, a => a.Equals(flag, StringComparison.OrdinalIgnoreCase));
 
     [STAThread]
@@ -51,6 +53,18 @@ public static class Program
         };
         TaskScheduler.UnobservedTaskException += (_, e) => { Log.Error("task", e.Exception); e.SetObserved(); };
         app.SessionEnding += (_, _) => Shell.Current?.RestoreSystem();
+
+        // at login everything starts at once: get the Dock and menu bar up first, then step back
+        if (Has(args, "--startup"))
+        {
+            try
+            {
+                var me = System.Diagnostics.Process.GetCurrentProcess();
+                me.PriorityClass = System.Diagnostics.ProcessPriorityClass.AboveNormal;
+                _calmDown = new System.Threading.Timer(_ => { try { me.PriorityClass = System.Diagnostics.ProcessPriorityClass.Normal; } catch { } }, null, 15000, Timeout.Infinite);
+            }
+            catch { }
+        }
 
         app.Startup += (_, _) =>
         {

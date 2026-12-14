@@ -36,6 +36,22 @@ Glide 700 735 320 735; Start-Sleep 1
 Tap 320 735; Start-Sleep 1; Shot "22-dock-launch-bounce"; Start-Sleep 4; Shot "23-dock-launched"
 Tap 372 735; Start-Sleep 2; Shot "24-dock-launchpad"; Tap ($w - 30) ($h / 2); Start-Sleep 1; Shot "25-launchpad-after-empty-click"
 for ($i = 1; $i -le 4; $i++) { Tap ($w - 20 - ($i - 1) * 32) 12; Start-Sleep 1; Shot ("26-right-" + $i); Tap $cx 400; Start-Sleep 1 }
+# Launchpad: touchpad paging, wheel notch, jiggle + rearrange
+function HWheel($d) { [U]::mouse_event(0x1000, 0, 0, [uint32](($d + 4294967296) % 4294967296), [IntPtr]::Zero) }
+function VWheel($d) { [U]::mouse_event(0x0800, 0, 0, [uint32](($d + 4294967296) % 4294967296), [IntPtr]::Zero) }
+Esc; Start-Sleep 1
+Glide $cx 300 0 ($h - 1); Start-Sleep 2; Glide 0 ($h - 1) $cx 400; Start-Sleep 1; Shot "40-launchpad-page1"
+for ($i = 0; $i -lt 6; $i++) { HWheel 30; Start-Sleep -Milliseconds 15 }; Shot "41-launchpad-swipe-partial-springback"
+for ($i = 0; $i -lt 20; $i++) { HWheel 30; Start-Sleep -Milliseconds 15 }; Start-Sleep 1; Shot "42-launchpad-swiped-page2"
+for ($i = 0; $i -lt 20; $i++) { HWheel -30; Start-Sleep -Milliseconds 15 }; Start-Sleep 1; Shot "43-launchpad-swiped-back"
+VWheel -120; Start-Sleep 1; Shot "44-launchpad-wheel-notch-page2"
+VWheel 120; Start-Sleep 1
+Drag 182 176 182 176 0 900; Start-Sleep 1; Shot "45-launchpad-jiggle"
+Drag 182 176 446 176 600; Start-Sleep 1; Shot "46-launchpad-rearranged"
+Esc; Start-Sleep 1; Shot "47-launchpad-jiggle-off"
+Esc; Start-Sleep 1
+Glide $cx 300 0 ($h - 1); Start-Sleep 2; Glide 0 ($h - 1) $cx 400; Start-Sleep 1; Shot "48-launchpad-reopened-order-kept"
+Esc; Start-Sleep 1
 Copy-Item "$dir\macify.log" "$out\macify.log" -ErrorAction SilentlyContinue
 Get-Process Macify -ErrorAction SilentlyContinue | Stop-Process -Force
 Get-Process notepad, explorer -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle } | Stop-Process -Force
