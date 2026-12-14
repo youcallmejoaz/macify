@@ -43,6 +43,7 @@ public sealed class TabletSwitcher : Window
     bool _pressed, _horizontal, _vertical;
     double _scrollAtDown;
     bool _closing;
+    DateTime _openedAt;
 
     public static void Toggle(Shell shell)
     {
@@ -82,7 +83,18 @@ public sealed class TabletSwitcher : Window
         grid.SetResourceReference(TextElement.FontFamilyProperty, "MacFont");
 
         SourceInitialized += (_, _) => Native.AddExStyle(new WindowInteropHelper(this).Handle, Native.WS_EX_TOOLWINDOW);
-        Deactivated += (_, _) => { if (!_closing) { Log.Info("switcher deactivated by " + Native.GetClass(Native.GetForegroundWindow())); Dismiss(null, home: false); } }; // something else came forward: just get out of the way
+        Deactivated += (_, _) =>
+        {
+            if (_closing) return;
+            // right after opening, the app that was in front can grab focus back as the swipe ends: take it back
+            if ((DateTime.Now - _openedAt).TotalMilliseconds < 1500)
+            {
+                Dispatcher.BeginInvoke(() => { if (!_closing) { WindowTracker.Activate(new WindowInteropHelper(this).Handle); Activate(); } }, DispatcherPriority.Input);
+                return;
+            }
+            Log.Info("switcher deactivated by " + Native.GetClass(Native.GetForegroundWindow()));
+            Dismiss(null, home: false);
+        }; // something else came forward: just get out of the way
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Dismiss(null, home: false); };
         PreviewMouseLeftButtonDown += OnDown;
         PreviewMouseMove += OnMove;
@@ -127,6 +139,7 @@ public sealed class TabletSwitcher : Window
         }
 
         Opacity = 0;
+        _openedAt = DateTime.Now;
         _row.RenderTransformOrigin = new Point(0.5, 0.5);
         Show();
         WindowTracker.Activate(new WindowInteropHelper(this).Handle);
