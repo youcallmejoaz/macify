@@ -28,7 +28,7 @@ public sealed class Shell
     DispatcherTimer? _recoverTimer;
     bool _spotlightHotkeyRegistered;
     Native.WinEventProc? _winEventProc;
-    IntPtr _winEventHook, _winEventHook2, _winEventHook3;
+    IntPtr _winEventHook, _winEventHook2, _winEventHook3, _winEventHook4;
     string _personalizeSignature = "";
     bool _fullscreen;
     bool _quitting;
@@ -71,6 +71,8 @@ public sealed class Shell
         _winEventHook = Native.SetWinEventHook(Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventProc, 0, 0, flags);
         _winEventHook2 = Native.SetWinEventHook(Native.EVENT_SYSTEM_MINIMIZESTART, Native.EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, _winEventProc, 0, 0, flags);
         _winEventHook3 = Native.SetWinEventHook(Native.EVENT_OBJECT_DESTROY, Native.EVENT_OBJECT_HIDE, IntPtr.Zero, _winEventProc, 0, 0, flags);
+        // Start and Task View are never created or shown, only uncloaked: catch them the moment they appear
+        _winEventHook4 = Native.SetWinEventHook(0x8018 /*EVENT_OBJECT_UNCLOAKED*/, 0x8018, IntPtr.Zero, _winEventProc, 0, 0, flags);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
 
         // the app catalog (names/icons for Store apps, Launchpad, Spotlight) is heavy: load it once things are idle
@@ -157,6 +159,7 @@ public sealed class Shell
     {
         if (_quitting) return;
         if (ev == Native.EVENT_SYSTEM_FOREGROUND) { OnForeground(hwnd); return; }
+        if (ev == 0x8018) { if (_tablet && idObject == 0) CatchWindowsShell(hwnd); return; }
         if (ev == Native.EVENT_SYSTEM_MINIMIZESTART || ev == Native.EVENT_SYSTEM_MINIMIZEEND) { _dock?.RequestRefresh(); return; }
         // show/hide/destroy fire for every object in the system: keep only real top-level windows
         if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero) return;
@@ -229,7 +232,7 @@ public sealed class Shell
         WindowTracker.NoteForeground(hwnd);
         _menuBar?.OnForegroundChanged();
         if (_tablet && Settings.Current.DebugPager) { Native.GetWindowThreadProcessId(hwnd, out uint dp); Log.Info($"fg event: {Native.GetClass(hwnd)} / {Native.GetProcessPath(dp)}"); }
-        if (_tablet && IsWindowsStart(hwnd)) { CloseStartAndGoHome(); return; }
+        if (_tablet && CatchWindowsShell(hwnd)) return;
         if (_tablet) TabletForeground(hwnd);
         CheckFullscreen();
         _dock?.RequestRefresh();
@@ -245,21 +248,60 @@ public sealed class Shell
         return exe.EndsWith("StartMenuExperienceHost.exe", StringComparison.OrdinalIgnoreCase) || exe.EndsWith("SearchHost.exe", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Tablet mode has no Start menu: a swipe up from the bottom always means "go home", even when
-    /// Windows grabbed the swipe first. (Choosing "Start" for the Windows key in Settings keeps Start.)</summary>
-    void CloseStartAndGoHome()
+    /// <summary>Windows Task View (three-finger swipe up, Win+Tab): the full-screen XAML host, or the Windows 10 frame.</summary>
+    static bool IsTaskView(IntPtr hwnd)
     {
-        if (Settings.Current.WinKeyAction == "Start") return;
-        Log.Info("tablet: Start menu came up, closing it and going home");
-        Native.Send(Native.Key(0x1B, false), Native.Key(0x1B, true)); // Esc closes Start at once
-        Application.Current.Dispatcher.BeginInvoke(() => { TabletSwitcher.Current?.CloseQuietly(); GoHome(); }, DispatcherPriority.Background);
+        if (hwnd == IntPtr.Zero) return false;
+        string cls = Native.GetClass(hwnd);
+        if (cls == "MultitaskingViewFrame") return true;
+        if (cls != "XamlExplorerHostIslandWindow" || (Native.GetAsyncKeyState(0x12 /*Alt*/) & 0x8000) != 0) return false; // Alt+Tab uses the same host
+        if (!Native.GetWindowRect(hwnd, out var r)) return false;
+        var m = Native.MonitorBoundsFor(hwnd);
+        return r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom;
+    }
+
+    long _caughtAt;
+
+    /// <summary>Tablet mode keeps Windows' own shell out of sight: Start (bottom-edge swipe) becomes "go home",
+    /// Task View (three-finger swipe up) becomes Macify's app switcher. Returns true when it caught one.
+    /// (Choosing "Start" for the Windows key in Settings keeps Start.)</summary>
+    bool CatchWindowsShell(IntPtr hwnd)
+    {
+        if (!_tablet || Native.IsCloaked(hwnd) || !Native.IsWindowVisible(hwnd)) return false;
+        bool start = IsWindowsStart(hwnd) && Settings.Current.WinKeyAction != "Start";
+        bool taskView = !start && IsTaskView(hwnd);
+        if (!start && !taskView) return false;
+        if (Environment.TickCount64 - _caughtAt < 600) return true; // same one, already handled
+        _caughtAt = Environment.TickCount64;
+        Log.Info(start ? "tablet: Start menu came up, closing it and going home" : "tablet: Task View came up, showing the app switcher");
+        if (Native.GetForegroundWindow() != hwnd) WindowTracker.Activate(hwnd);
+        Native.Send(Native.Key(0x1B, false), Native.Key(0x1B, true)); // Esc closes either at once
+        // if it's still there (it didn't take the key), toggle it shut with the Windows key / Win+Tab
+        var check = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        check.Tick += (_, _) =>
+        {
+            check.Stop();
+            if (Native.IsCloaked(hwnd) || !Native.IsWindowVisible(hwnd)) return;
+            Log.Info("tablet: Esc didn't close it, toggling");
+            if (start) Native.Send(Native.Key(0x5B, false), Native.Key(0x5B, true));
+            else Native.Send(Native.Key(0x5B, false), Native.Key(0x09, false), Native.Key(0x09, true), Native.Key(0x5B, true));
+        };
+        check.Start();
+        Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            if (start) { TabletSwitcher.Current?.CloseQuietly(); GoHome(); }
+            else if (TabletSwitcher.Current == null) TabletSwitcher.Toggle(this);
+        }, DispatcherPriority.Background);
+        return true;
     }
 
     public void OnFullscreenHint(bool fullscreen) => CheckFullscreen();
 
     void CheckFullscreen()
     {
-        bool fs = WindowTracker.IsFullscreen(Native.GetForegroundWindow());
+        var fgw = Native.GetForegroundWindow();
+        // tablet: only a real app going full screen hides the bars (not Start, Task View or other shell overlays)
+        bool fs = WindowTracker.IsFullscreen(fgw) && (!_tablet || IsTabletApp(fgw));
         if (fs == _fullscreen) return;
         _fullscreen = fs;
         _dock?.SetSuppressed(fs);
@@ -382,12 +424,17 @@ public sealed class Shell
     void TabletWatch()
     {
         if (_indicator == null || TabletSwitcher.Current != null) return;
+        // self-healing: whatever Windows did (show desktop, three-finger swipes, a shell flyout), the home screen comes
+        // back over the desktop and the Dock is there on it
+        CheckFullscreen();
+        if (_home != null && _home.CoveredByDesktop()) { Log.Info("tablet: desktop covered the home screen, bringing it back"); _home.Resurface(); }
+        _dock?.EnsureOnHome();
         var fg = Native.GetForegroundWindow();
         if (fg != _seenFg)
         {
             _seenFg = fg;
             if (Settings.Current.DebugPager) { Native.GetWindowThreadProcessId(fg, out uint pid); Log.Info($"fg: {Native.GetClass(fg)} / {Native.GetProcessPath(pid)}"); }
-            if (IsWindowsStart(fg)) { CloseStartAndGoHome(); return; }
+            if (CatchWindowsShell(fg)) return;
         }
         bool app = IsTabletApp(fg);
         if (app == _indicator.IsVisible && fg == _watchFg) return;
@@ -501,7 +548,7 @@ public sealed class Shell
         _quitting = true;
         _watch.Stop();
         _keys.Dispose();
-        foreach (var h in new[] { _winEventHook, _winEventHook2, _winEventHook3 }) if (h != IntPtr.Zero) Native.UnhookWinEvent(h);
+        foreach (var h in new[] { _winEventHook, _winEventHook2, _winEventHook3, _winEventHook4 }) if (h != IntPtr.Zero) Native.UnhookWinEvent(h);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         try { _broadcastWindow?.Dispose(); } catch { }
