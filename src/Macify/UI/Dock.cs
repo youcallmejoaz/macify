@@ -383,21 +383,16 @@ public sealed class DockBar
             foreach (var w in ws) claimed.Add(w.Hwnd);
             model.Add(new Tile { Key = "pin:" + pin.Launch, Name = pin.Name, Pinned = pin, Windows = ws });
         }
-        // windows come front-most first, so the first groups are the most recently used apps
-        var recent = windows.Where(w => !claimed.Contains(w.Hwnd)).GroupBy(w => w.GroupKey).Take(3).ToList();
+        // tablet: only the apps you put in the Dock, nothing else, sized to always fit the screen
         double screenW = _screen.Width / _scale, room = screenW - 48 - PadX * 2;
-        // icon size that fits: shrink down to 44, then drop pinned apps from the end rather than overflow the screen
-        int n = model.Count + recent.Count + 1;
-        double size = Math.Min(Math.Max(S.DockIconSize, 64), (room - (recent.Count > 0 ? SepWidth : 0)) / Math.Max(1, n) - Spacing);
-        while (size < 44 && model.Count > 0)
+        int n = Math.Max(1, model.Count);
+        double size = Math.Min(Math.Max(S.DockIconSize, 64), room / n - Spacing);
+        while (size < 44 && model.Count > 1)
         {
             model.RemoveAt(model.Count - 1); n--;
-            size = Math.Min(Math.Max(S.DockIconSize, 64), (room - (recent.Count > 0 ? SepWidth : 0)) / Math.Max(1, n) - Spacing);
+            size = Math.Min(Math.Max(S.DockIconSize, 64), room / Math.Max(1, n) - Spacing);
         }
         size = Math.Floor(Math.Max(size, 40));
-        if (recent.Count > 0) model.Add(new Tile { Kind = "sep", Key = "sep" });
-        foreach (var g in recent) model.Add(new Tile { Key = "run:" + g.Key, Name = WindowTracker.AppName(g.First()), Windows = g.ToList() });
-        model.Add(new Tile { Kind = "launchpad", Key = "launchpad", Name = "App Library" });
 
         bool resized = Math.Abs(size - _tabletBase) > 0.5;
         _tabletBase = size;
@@ -1005,6 +1000,22 @@ public sealed class DockBar
         _pressTile = t; _pressPoint = e.GetPosition(_canvas);
         Mouse.Capture(_canvas); // every release comes back to us, even outside the Dock
         e.Handled = true;
+    }
+
+    /// <summary>Is this screen point (DIPs) on the Dock? Used for dragging an app from the home screen into it.</summary>
+    public bool Contains(Point screen) =>
+        _win.IsVisible && !_hidden && screen.X >= _win.Left && screen.X <= _win.Left + _winW && screen.Y >= _win.Top + Canvas.GetTop(_hitArea) - 24;
+
+    /// <summary>Add an app to the Dock where it was dropped (between the icons under that x).</summary>
+    public void PinAt(DockItem item, double screenX)
+    {
+        var pins = S.Pinned ??= new List<DockItem>();
+        if (pins.Any(p => p.Launch.Equals(item.Launch, StringComparison.OrdinalIgnoreCase))) return;
+        int idx = 0;
+        foreach (var t in _tiles)
+            if (t.Pinned != null && !t.Removing && _win.Left + t.X < screenX) idx = pins.IndexOf(t.Pinned) + 1;
+        pins.Insert(Math.Clamp(idx, 0, pins.Count), item);
+        Settings.Commit();
     }
 
     void OnDrop(object sender, DragEventArgs e)
