@@ -525,7 +525,6 @@ public sealed class DockBar
         _winW = Math.Min(screenW, baseTotal + PadX * 2 + growth + 40);
         _winH = BgHeight + Gap + Base * (Mag - 1) + LabelRoom;
         _win.Width = _winW; _win.Height = _winH;
-        _left = double.NaN; // new width: start centred
         _win.Left = _screen.Left / _scale + (screenW - _winW) / 2;
         _win.Top = _screen.Top / _scale + screenH - _winH;
         if (_hidden) _slide.Y = _winH;
@@ -554,40 +553,10 @@ public sealed class DockBar
     }
 
     /// <summary>Position every element from the current sizes. Pure Canvas coordinates: no layout pass.</summary>
-    double _left = double.NaN;
-
-    /// <summary>Where the Dock's first tile starts. While the pointer is over the Dock the layout is anchored at the
-    /// pointer, so the icon under it stays under it as its neighbours grow (as on macOS); otherwise it eases back to centre.</summary>
-    double DockLeft(double total)
-    {
-        double centred = (_winW - total) / 2;
-        double min = PadX, max = Math.Max(min, _winW - total - PadX);
-        if (double.IsNaN(_mouseX) || _dragging || _tiles.Count == 0)
-        {
-            if (double.IsNaN(_left) || Math.Abs(_left - centred) < 0.5) return _left = centred;
-            _left += (centred - _left) * 0.4;
-            return _left;
-        }
-        // which tile is the pointer over in the resting (unmagnified) layout, and how far across it?
-        double restTotal = _tiles.Sum(t => t.Width(t.Removing ? 0 : Base));
-        double rx = (_winW - restTotal) / 2, frac = 0; int j = 0;
-        for (int i = 0; i < _tiles.Count; i++)
-        {
-            double w = _tiles[i].Width(_tiles[i].Removing ? 0 : Base);
-            j = i;
-            if (_mouseX < rx + w || i == _tiles.Count - 1) { frac = w > 0 ? Math.Clamp((_mouseX - rx) / w, 0, 1) : 0; break; }
-            rx += w;
-        }
-        double before = 0;
-        for (int i = 0; i < j; i++) before += _tiles[i].Width(_tiles[i].Size);
-        double anchored = _mouseX - (before + frac * _tiles[j].Width(_tiles[j].Size));
-        return _left = Math.Clamp(anchored, min, max);
-    }
-
     void Place()
     {
         double total = _tiles.Sum(t => t.Width(t.Size));
-        double left = DockLeft(total);
+        double left = (_winW - total) / 2;
         double bottom = _winH - Gap;                // bottom edge of the Dock background
         double iconBottom = bottom - DotArea;
 
@@ -643,7 +612,6 @@ public sealed class DockBar
             if (Math.Abs(diff) < 0.25) t.Size = t.Target; else { t.Size += diff * 0.4; moving = true; }
         }
         Place();
-        if (!double.IsNaN(_left) && Math.Abs(_left - (_winW - _tiles.Sum(t => t.Width(t.Size))) / 2) >= 0.5 && double.IsNaN(_mouseX)) moving = true;
         if (_tiles.Any(t => t.Removing && t.Size < 0.5))
         {
             foreach (var t in _tiles.Where(t => t.Removing && t.Size < 0.5).ToList()) { RemoveVisuals(t); _tiles.Remove(t); }

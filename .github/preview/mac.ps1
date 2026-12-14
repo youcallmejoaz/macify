@@ -30,6 +30,9 @@ Glide $cx 300 0 ($h - 1); Start-Sleep 2; Shot "18-hotcorner-launchpad"
 Glide 0 ($h - 1) $cx 300; Esc; Start-Sleep 1; Shot "19-after-launchpad-esc"
 RClick 320 735; Start-Sleep 1; Shot "20-dock-rightclick"; Esc; Start-Sleep 1; Shot "21-dock-rightclick-after-esc"
 RClick 424 735; Start-Sleep 1; Tap $cx 300; Start-Sleep 1; Shot "21b-dock-rightclick-after-outside-click"
+Glide $cx 300 320 735; Start-Sleep 1; Shot "21c-hover-explorer"
+Glide 320 735 700 735; Start-Sleep 1; Shot "21d-hover-right-end"
+Glide 700 735 320 735; Start-Sleep 1
 Tap 320 735; Start-Sleep 1; Shot "22-dock-launch-bounce"; Start-Sleep 4; Shot "23-dock-launched"
 Tap 372 735; Start-Sleep 2; Shot "24-dock-launchpad"; Tap ($w - 30) ($h / 2); Start-Sleep 1; Shot "25-launchpad-after-empty-click"
 for ($i = 1; $i -le 4; $i++) { Tap ($w - 20 - ($i - 1) * 32) 12; Start-Sleep 1; Shot ("26-right-" + $i); Tap $cx 400; Start-Sleep 1 }
