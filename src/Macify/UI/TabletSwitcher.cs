@@ -303,6 +303,7 @@ public sealed class TabletSwitcher : Window
     {
         if (_closing) return;
         _closing = true;
+        if (Settings.Current.DebugPager) Log.Info($"switcher: dismiss (home={home}) {Environment.StackTrace.Split('\n').Skip(2).FirstOrDefault()?.Trim()}");
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(140));
         fade.Completed += (_, _) =>
         {
