@@ -395,7 +395,7 @@ public sealed class Shell
         _cc?.HidePanel(); _nc?.HidePanel();
         if (_mc != null) _mc.CloseAnimated();
         foreach (var w in WindowTracker.GetAppWindows())
-            if (!w.Minimized) { Log.Info("home: minimise " + Native.GetClass(w.Hwnd)); AppSnapshots.Capture(w.Hwnd); Native.ShowWindowAsync(w.Hwnd, 6 /*SW_MINIMIZE*/); }
+            if (!w.Minimized) { AppSnapshots.Capture(w.Hwnd); Native.ShowWindowAsync(w.Hwnd, 6 /*SW_MINIMIZE*/); }
         _tabletLastApp = IntPtr.Zero;
         _indicator?.Hide();
         _dock?.Peek();

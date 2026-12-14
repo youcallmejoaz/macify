@@ -91,16 +91,17 @@ Fold the screen back and Macify switches to an iPad layout; fold it again and th
 
 - **Home screen**: your apps in pages behind everything; swipe sideways to change page, tap to open. Rotating the device re-flows the grid.
 - **Status bar**: clear with white text on the home screen; over an app it takes the colour of the app's top edge. Tap or swipe down on the right for Control Centre, on the left for Notifications.
-- **Dock**: bigger icons, no magnification; hides over apps.
+- **Dock**: like iPad, your pinned apps plus up to 3 recent ones and App Library. It always fits the screen width, portrait included; icons shrink, and if needed the last pins drop off. Hides over apps.
+- **App switcher**: full-screen row of big live app cards, including apps you left by going home. Swipe sideways to scroll, tap to open, flick a card up to close it, tap empty space to go home.
+- **Control Centre / Notifications**: drawn larger so every control is finger-sized.
 - **Home bar** over apps (turns dark over light apps, light over dark ones):
   - swipe up and let go while moving = home
-  - swipe up and rest your finger = app switcher; flick a card up to close that app
+  - swipe up and rest your finger = app switcher
   - short swipe up and rest = show the Dock
   - swipe left/right along the bar = switch apps
 - Apps open maximised. Hot corners pause.
 
 It follows the posture Windows reports (`ConvertibleSlateMode`). If your device doesn't report it, set Settings › General › Tablet mode to Always / Never.
 
-Windows' own edge swipes stay on: turning them off is a machine-wide policy that needs admin. To turn them off yourself, run in an admin terminal and sign out:
+**Windows edge swipes**: Windows' own Notification/Widgets panels slide in from the screen edges and fight with the iPad gestures. Settings › General › Windows edge swipes › Turn off (Windows asks for admin once; sign out and back in). Same as:
 `reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\EdgeUI /v AllowEdgeSwipe /t REG_DWORD /d 0 /f`
-(undo: `reg delete HKLM\SOFTWARE\Policies\Microsoft\Windows\EdgeUI /v AllowEdgeSwipe /f`)
