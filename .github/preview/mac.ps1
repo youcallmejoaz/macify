@@ -37,8 +37,8 @@ Tap 320 735; Start-Sleep 1; Shot "22-dock-launch-bounce"; Start-Sleep 4; Shot "2
 Tap 372 735; Start-Sleep 2; Shot "24-dock-launchpad"; Tap ($w - 30) ($h / 2); Start-Sleep 1; Shot "25-launchpad-after-empty-click"
 for ($i = 1; $i -le 4; $i++) { Tap ($w - 20 - ($i - 1) * 32) 12; Start-Sleep 1; Shot ("26-right-" + $i); Tap $cx 400; Start-Sleep 1 }
 # Launchpad: touchpad paging, wheel notch, jiggle + rearrange
-function HWheel($d) { [U]::mouse_event(0x1000, 0, 0, [uint32](($d + 4294967296) % 4294967296), [IntPtr]::Zero) }
-function VWheel($d) { [U]::mouse_event(0x0800, 0, 0, [uint32](($d + 4294967296) % 4294967296), [IntPtr]::Zero) }
+function HWheel($d) { [U]::mouse_event(0x1000, 0, 0, [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]$d), 0), [IntPtr]::Zero) }
+function VWheel($d) { [U]::mouse_event(0x0800, 0, 0, [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]$d), 0), [IntPtr]::Zero) }
 Esc; Start-Sleep 1
 Glide $cx 300 0 ($h - 1); Start-Sleep 2; Glide 0 ($h - 1) $cx 400; Start-Sleep 1; Shot "40-launchpad-page1"
 for ($i = 0; $i -lt 6; $i++) { HWheel 30; Start-Sleep -Milliseconds 15 }; Shot "41-launchpad-swipe-partial-springback"
