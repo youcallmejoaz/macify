@@ -45,6 +45,37 @@ public sealed class TabletSwitcher : Window
     bool _closing;
     DateTime _openedAt;
 
+    static ImageSource? _wallCache;
+    static string? _wallCacheKey;
+
+    static ImageSource? BlurredWallpaper()
+    {
+        try
+        {
+            string? wp = Personalize.CurrentWallpaper();
+            if (string.IsNullOrEmpty(wp) || !File.Exists(wp)) return null;
+            string key = wp + "|" + File.GetLastWriteTimeUtc(wp).Ticks;
+            if (_wallCache != null && key == _wallCacheKey) return _wallCache;
+            var bi = new BitmapImage();
+            bi.BeginInit(); bi.UriSource = new Uri(wp); bi.DecodePixelWidth = 480; bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit();
+            bi.Freeze();
+            int w = bi.PixelWidth, h = bi.PixelHeight;
+            // a small, strongly blurred copy: scaled up it stays smooth, and it is drawn as a plain picture
+            var img = new Image { Source = bi, Width = w, Height = h, Stretch = Stretch.Fill, Effect = new BlurEffect { Radius = 24, KernelType = KernelType.Gaussian } };
+            var host = new Grid { Width = w, Height = h, ClipToBounds = true, Children = { img } };
+            host.Measure(new Size(w, h)); host.Arrange(new Rect(0, 0, w, h));
+            var rt = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+            rt.Render(host);
+            rt.Freeze();
+            _wallCache = rt; _wallCacheKey = key;
+            return rt;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Make the blurred wallpaper ahead of time, so the first swipe opens the switcher at once.</summary>
+    public static void Prewarm() => BlurredWallpaper();
+
     public static void Toggle(Shell shell)
     {
         if (Current != null) { Current.Dismiss(null, home: false); return; }
@@ -63,18 +94,8 @@ public sealed class TabletSwitcher : Window
         Background = new LinearGradientBrush(Color.FromRgb(0x3A, 0x4A, 0x6B), Color.FromRgb(0x1C, 0x1F, 0x2B), 90);
 
         var grid = new Grid();
-        var wall = new Image { Stretch = Stretch.UniformToFill, Effect = new BlurEffect { Radius = 50 } };
-        try
-        {
-            string? wp = Personalize.CurrentWallpaper();
-            if (!string.IsNullOrEmpty(wp) && File.Exists(wp))
-            {
-                var bi = new BitmapImage();
-                bi.BeginInit(); bi.UriSource = new Uri(wp); bi.DecodePixelWidth = 960; bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit();
-                wall.Source = bi;
-            }
-        }
-        catch { }
+        // the blurred wallpaper is made once and reused: a live full-screen blur costs every frame
+        var wall = new Image { Stretch = Stretch.UniformToFill, Source = BlurredWallpaper() };
         grid.Children.Add(wall);
         grid.Children.Add(new Border { Background = new SolidColorBrush(Color.FromArgb(0x66, 0, 0, 0)) });
         _row.RenderTransform = _scrollT;
@@ -188,6 +209,7 @@ public sealed class TabletSwitcher : Window
         stack.Children.Add(head);
         stack.Children.Add(face);
         card.Root = stack;
+        face.CacheMode = new BitmapCache(); // the shadow and picture are drawn once, then just moved
         return card;
     }
 
