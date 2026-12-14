@@ -216,7 +216,7 @@ public sealed class SettingsWindow : Window
         Note("Macify lives in " + Installer.InstallDir + " and starts with Windows. If it ever crashes, it restarts itself.");
         Toggle("Hide the Windows taskbar", s => s.HideTaskbar, (s, v) => s.HideTaskbar = v,
             "The Dock and menu bar replace it. Tray icons (OneDrive, Discord…) aren't reachable while it's hidden; press Win+B then Enter, or turn this off.");
-        Choice("Tablet mode (iPad layout)", new[] { "Auto", "On", "Off" },
+        Choice("Tablet mode (touch layout)", new[] { "Auto", "On", "Off" },
             v => v switch { "On" => "Always", "Off" => "Never", _ => "When folded into tablet" },
             s => s.TabletUI, (s, v) => s.TabletUI = v,
             "Home screen of apps, status bar, big Dock and a home bar: swipe up to go home, swipe up and hold for Mission Control, swipe sideways to switch apps.");

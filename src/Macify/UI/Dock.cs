@@ -909,7 +909,14 @@ public sealed class DockBar
             ComputeTargets(); SnapSizes();
             Mouse.Capture(_canvas);
         }
-        _pressTile.Img.Opacity = _pressPoint.Y - p.Y > Base * 1.5 ? 0.3 : 0.75; // dragged far up → will be removed
+        bool out_ = _pressPoint.Y - p.Y > Base * 1.5; // dragged far up → leaves the Dock
+        _pressTile.Img.Opacity = out_ ? (_tablet ? 0 : 0.3) : 0.75;
+        if (_tablet)
+        {
+            // tablet: the icon lifts out of the Dock and follows the finger onto the home screen
+            if (out_) { _ghost ??= new DragGhost(_pressTile.Img.Source, Base * 1.15); _ghost.MoveTo(ToScreen(p)); return; }
+            _ghost?.Close(); _ghost = null;
+        }
         var pins = S.Pinned!;
         int from = pins.IndexOf(_pressTile.Pinned);
         int to = InsertIndex(p.X);
@@ -946,6 +953,13 @@ public sealed class DockBar
     }
 
     bool _releasing;
+    DragGhost? _ghost;
+
+    Point ToScreen(Point canvas)
+    {
+        var w = _canvas.TranslatePoint(canvas, _win);
+        return new Point(_win.Left + w.X, _win.Top + w.Y);
+    }
 
     void OnRelease(Point p)
     {
@@ -958,7 +972,12 @@ public sealed class DockBar
         {
             _dragging = false;
             t.Img.Opacity = 1;
-            if (_pressPoint.Y - p.Y > Base * 1.5 && t.Pinned != null) S.Pinned!.Remove(t.Pinned);
+            _ghost?.Close(); _ghost = null;
+            if (_pressPoint.Y - p.Y > Base * 1.5 && t.Pinned != null)
+            {
+                S.Pinned!.Remove(t.Pinned);
+                if (_tablet) Shell.Current?.PlaceOnHome(t.Pinned, ToScreen(p)); // dropped on the home screen: put it where the finger let go
+            }
             Settings.Commit();
             return;
         }
@@ -970,6 +989,7 @@ public sealed class DockBar
         var t = _pressTile;
         _pressTile = null;
         if (Mouse.Captured == _canvas) { _releasing = true; try { Mouse.Capture(null); } finally { _releasing = false; } }
+        _ghost?.Close(); _ghost = null;
         if (_dragging && t != null)
         {
             _dragging = false;

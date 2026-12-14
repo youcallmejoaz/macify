@@ -511,6 +511,28 @@ public sealed class IPadHomeWindow : Window
         Build();
     }
 
+    /// <summary>An app dragged out of the Dock: move its icon to the cell under the drop point (screen DIPs).</summary>
+    public void PlaceApp(DockItem item, Point screen)
+    {
+        int from = _apps.FindIndex(a =>
+            a.Launch.Equals(item.Launch, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrEmpty(item.Aumid) && a.IsStore && a.Id.Equals(item.Aumid, StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrEmpty(item.ExePath) && item.ExePath.Equals(a.ExePath, StringComparison.OrdinalIgnoreCase)));
+        if (from < 0) return; // not on the home screen (e.g. a folder or file pin)
+        var p = new Point(screen.X - Left, screen.Y - Top);
+        double y = p.Y - TopBar - _gridTop;
+        if (p.X < 0 || p.X > Width || y < 0) return;
+        int col = Math.Clamp((int)((p.X - _gridLeft) / _cellW), 0, _cols - 1), row = Math.Clamp((int)(y / _cellH), 0, _rows - 1);
+        int target = Math.Clamp(_page * PerPage + row * _cols + col, 0, _apps.Count - 1);
+        if (target == from) return;
+        var app = _apps[from];
+        _apps.RemoveAt(from);
+        _apps.Insert(target, app);
+        Settings.Current.LaunchpadOrder = _apps.Select(a => a.Id).ToList();
+        Settings.Commit();
+        Build();
+    }
+
     // ------------------------------------------------------------------ window plumbing
     static ImageSource? Wallpaper()
     {

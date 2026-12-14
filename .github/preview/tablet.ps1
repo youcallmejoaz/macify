@@ -13,6 +13,7 @@ Drag 119 120 119 120 0 800; Start-Sleep 1; Shot "05-jiggle"
 Drag 119 120 433 265 600; Start-Sleep 1; Shot "06-rearranged"
 Drag 276 120 $cx 705 700 300; Start-Sleep 2; Shot "07-dropped-on-dock"
 Tap ($w - 70) 74; Start-Sleep 1; Shot "08-done"
+Drag $cx 705 433 265 700 300; Start-Sleep 2; Shot "08b-dock-icon-to-home"
 Tap 119 120; Start-Sleep 6; Shot "09-tap-opens-app"
 Drag $cx ($h - 10) $cx ($h - 300) 150; Start-Sleep 2; Shot "10-flick-home"
 Start-Process notepad; Start-Sleep 8
