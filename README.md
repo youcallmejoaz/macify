@@ -90,12 +90,10 @@ Dock and Launchpad icons get the macOS squircle tile, margin and soft shadow. Sq
 
 ## Tablet mode (360° convertibles)
 
-Fold the screen back and Macify switches to an iPad layout; fold it again and the Mac layout returns.
+Fold the screen back and Macify becomes a touch-friendly Mac (the desktop turns into Launchpad, everything finger-sized); fold it again and the laptop layout returns.
 
-- **Home Screen** (iPadOS layout, 6×5 landscape / 5×6 portrait): only the apps you keep there, with Calendar and Battery widgets on page one. Touch and hold to jiggle: tap − to remove an app, drag to rearrange, tap Done. Swipe down for Search.
-- **App Library**: the page after your last Home Screen page, or the Dock's App Library icon. Every app sorted into category boxes (Suggestions, Recently Added, Productivity & Finance, Creativity…); tap the small icon cluster to see the whole category; tap the search field for an A–Z list. Touch and hold an app to add it to the Home Screen or Dock.
-- **Status bar**: clear with white text on the home screen; over an app it takes the colour of the app's top edge. Tap or swipe down on the right for Control Centre, on the left for Notifications.
-- **Dock**: like iPad, your pinned apps plus up to 3 recent ones and App Library. It always fits the screen width, portrait included; icons shrink, and if needed the last pins drop off. Hides over apps.
+- **Home screen = Launchpad**: every app, finger-sized and centred (portrait too), in the same order as Launchpad. Swipe sideways for pages, swipe down for Search, tap to open. Touch and hold to jiggle: drag an app to rearrange (hold it at an edge to change page) or drop it on the Dock to keep it there; tap Done.
+- **Dock**: only the apps you put there (drag one up and out to remove it). It always fits the screen width.
 - **App switcher**: full-screen row of big live app cards, including apps you left by going home. Swipe sideways to scroll, tap to open, flick a card up to close it, tap empty space to go home.
 - **Control Centre / Notifications**: drawn larger so every control is finger-sized.
 - **Home bar** over apps (turns dark over light apps, light over dark ones):
@@ -107,5 +105,5 @@ Fold the screen back and Macify switches to an iPad layout; fold it again and th
 
 It follows the posture Windows reports (`ConvertibleSlateMode`). If your device doesn't report it, set Settings › General › Tablet mode to Always / Never.
 
-**Windows edge swipes**: Windows' own Notification/Widgets panels slide in from the screen edges and fight with the iPad gestures. Settings › General › Windows edge swipes › Turn off (Windows asks for admin once; sign out and back in). Same as:
+**Windows edge swipes**: Windows' own Notification/Widgets panels slide in from the screen edges and fight with the touch gestures. Settings › General › Windows edge swipes › Turn off (Windows asks for admin once; sign out and back in). Same as:
 `reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\EdgeUI /v AllowEdgeSwipe /t REG_DWORD /d 0 /f`
