@@ -11,6 +11,7 @@ if (-not $out) { $out = "shots" }; New-Item -ItemType Directory -Force $out | Ou
 $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 "screen $($b.Width)x$($b.Height)" | Tee-Object "$out/info.txt"
 function Shot($name) {
+  "$((Get-Date).ToString('HH:mm:ss.fff')) shot $name start" | Add-Content "$out/times.txt"
   Start-Sleep -Milliseconds 900
   $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size)
