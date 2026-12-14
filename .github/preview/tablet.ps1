@@ -20,5 +20,11 @@ Start-Process notepad; Start-Sleep 8
 Drag $cx ($h - 10) $cx ($h - 260) 500 500; Start-Sleep 1; Shot "11-switcher"
 Esc; Start-Sleep 1
 Drag $cx ($h - 10) $cx ($h - 80) 300 400; Start-Sleep 1; Shot "12-dock-peek"
+Start-Process notepad; Start-Sleep 6
+Add-Type -Name K -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte v, byte s, uint f, UIntPtr e);'
+[W.K]::keybd_event(0x5B,0,0,[UIntPtr]::Zero); [W.K]::keybd_event(0x5B,0,2,[UIntPtr]::Zero)
+Start-Sleep -Milliseconds 300; Shot "13a-start-just-opened"
+Start-Sleep 2; Shot "13b-start-closed-went-home"
+"ExpandableTaskbar=" + (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' -Name ExpandableTaskbar -ErrorAction SilentlyContinue).ExpandableTaskbar | Out-File "$out\reg.txt"
 Copy-Item "$dir\macify.log" "$out\macify.log" -ErrorAction SilentlyContinue
 Copy-Item "$dir\settings.json" "$out\settings.json" -ErrorAction SilentlyContinue

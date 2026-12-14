@@ -20,7 +20,7 @@ namespace Macify.UI;
 /// </summary>
 public sealed class HomeIndicator
 {
-    const double W = 260, H = 26;
+    const double W = 300, H = 44; // tall enough that a touch on the bar lands on Macify, not on Windows' edge zone
     readonly Window _win;
     readonly Rectangle _pill;
     readonly Shell _shell;
