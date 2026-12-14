@@ -145,6 +145,7 @@ public sealed class HomeIndicator
         if (Math.Abs(dx) > 70 && Math.Abs(dx) > Math.Abs(dy) * 1.3) { SwitchApp(dx > 0); return; }
         // iPadOS rules: lift while still moving = home; rest the finger first = app switcher (far) or Dock (short)
         if (dy > -25) return;                                      // a tap: nothing
+        Log.Info($"home bar: dy={dy:0} rest={(DateTime.Now - _lastMoveAt).TotalMilliseconds:0}ms");
         bool rested = ms > 180;
         if (!rested && dy < -100) { _shell.GoHome(); return; }
         if (rested && dy < -110) { _shell.ShowMissionControl(); return; }

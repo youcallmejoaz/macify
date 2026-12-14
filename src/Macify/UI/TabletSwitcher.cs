@@ -82,7 +82,7 @@ public sealed class TabletSwitcher : Window
         grid.SetResourceReference(TextElement.FontFamilyProperty, "MacFont");
 
         SourceInitialized += (_, _) => Native.AddExStyle(new WindowInteropHelper(this).Handle, Native.WS_EX_TOOLWINDOW);
-        Deactivated += (_, _) => { if (!_closing) Dismiss(null, home: false); }; // something else came forward: just get out of the way
+        Deactivated += (_, _) => { if (!_closing) { Log.Info("switcher deactivated by " + Native.GetClass(Native.GetForegroundWindow())); Dismiss(null, home: false); } }; // something else came forward: just get out of the way
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Dismiss(null, home: false); };
         PreviewMouseLeftButtonDown += OnDown;
         PreviewMouseMove += OnMove;
@@ -97,6 +97,7 @@ public sealed class TabletSwitcher : Window
 
         // front-most first = most recently used first, like iPad
         var wins = WindowTracker.GetAppWindows();
+        Log.Info($"switcher: {wins.Count} apps");
         foreach (var w in wins) AppSnapshots.Capture(w.Hwnd); // fresh pictures of what's on screen; minimised ones keep their last
         bool portrait = Height > Width;
         _cardH = Math.Round(Height * (portrait ? 0.40 : 0.56));
