@@ -55,7 +55,8 @@ public sealed class DockBar
     bool _tablet;
     DateTime _peekUntil = DateTime.MinValue;
     double Gap => _tablet ? 24 : 5; // tablet: sit above the home bar, never on it
-    double Base => _tablet ? Math.Max(S.DockIconSize, 64) : S.DockIconSize;
+    double _tabletBase = 64;
+    double Base => _tablet ? _tabletBase : S.DockIconSize;
     double Mag => _tablet ? 1.0 : S.DockMagnify ? S.DockMagnification : 1.0;
     double BgHeight => PadTop + Base + DotArea;
     string Mode => _tablet ? "Smart" : S.DockMode;
@@ -322,6 +323,7 @@ public sealed class DockBar
         var pins = S.Pinned ?? new List<DockItem>();
         var claimed = new HashSet<IntPtr>();
 
+        if (_tablet) { RefreshTablet(windows, pins, force); return; }
         var model = new List<Tile>();
         foreach (var pin in pins)
         {
@@ -366,6 +368,48 @@ public sealed class DockBar
             return;
         }
         Rebuild(model, force);
+        CheckBounces();
+    }
+
+    /// <summary>iPad Dock: your pinned apps, a divider, the three most recently used other apps and the app library
+    /// (Launchpad). Icons shrink to fit the screen width (portrait too); no running dots.</summary>
+    void RefreshTablet(List<AppWindow> windows, List<DockItem> pins, bool force)
+    {
+        var claimed = new HashSet<IntPtr>();
+        var model = new List<Tile>();
+        foreach (var pin in pins)
+        {
+            var ws = windows.Where(w => Matches(pin, w)).ToList();
+            foreach (var w in ws) claimed.Add(w.Hwnd);
+            model.Add(new Tile { Key = "pin:" + pin.Launch, Name = pin.Name, Pinned = pin, Windows = ws });
+        }
+        // windows come front-most first, so the first groups are the most recently used apps
+        var recent = windows.Where(w => !claimed.Contains(w.Hwnd)).GroupBy(w => w.GroupKey).Take(3).ToList();
+        double screenW = _screen.Width / _scale, room = screenW - 48 - PadX * 2;
+        // icon size that fits: shrink down to 44, then drop pinned apps from the end rather than overflow the screen
+        int n = model.Count + recent.Count + 1;
+        double size = Math.Min(Math.Max(S.DockIconSize, 64), (room - (recent.Count > 0 ? SepWidth : 0)) / Math.Max(1, n) - Spacing);
+        while (size < 44 && model.Count > 0)
+        {
+            model.RemoveAt(model.Count - 1); n--;
+            size = Math.Min(Math.Max(S.DockIconSize, 64), (room - (recent.Count > 0 ? SepWidth : 0)) / Math.Max(1, n) - Spacing);
+        }
+        size = Math.Floor(Math.Max(size, 40));
+        if (recent.Count > 0) model.Add(new Tile { Kind = "sep", Key = "sep" });
+        foreach (var g in recent) model.Add(new Tile { Key = "run:" + g.Key, Name = WindowTracker.AppName(g.First()), Windows = g.ToList() });
+        model.Add(new Tile { Kind = "launchpad", Key = "launchpad", Name = "App Library" });
+
+        bool resized = Math.Abs(size - _tabletBase) > 0.5;
+        _tabletBase = size;
+        var live = _tiles.Where(t => !t.Removing).ToList();
+        if (!force && !resized && model.Select(t => t.Key).SequenceEqual(live.Select(t => t.Key)))
+        {
+            for (int i = 0; i < model.Count; i++) { live[i].Windows = model[i].Windows; live[i].Name = model[i].Name; live[i].Pinned = model[i].Pinned; }
+            CheckBounces();
+            return;
+        }
+        Rebuild(model, force || resized);
+        if (resized) { LayoutWindow(); ComputeTargets(); SnapSizes(); }
         CheckBounces();
     }
 
@@ -615,6 +659,7 @@ public sealed class DockBar
                 t.Img.Width = t.Img.Height = t.Size;
                 Canvas.SetLeft(t.Img, cx - t.Size / 2); Canvas.SetTop(t.Img, iconBottom - t.Size);
                 Canvas.SetLeft(t.Dot, cx - 2); Canvas.SetTop(t.Dot, bottom - DotArea / 2 - 1);
+                t.Dot.Visibility = _tablet ? Visibility.Hidden : Visibility.Visible; // iPad: no running dots
             }
             x += w;
         }

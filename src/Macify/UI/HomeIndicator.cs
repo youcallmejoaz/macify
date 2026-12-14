@@ -154,8 +154,10 @@ public sealed class HomeIndicator
     /// <summary>Swipe right → the app used before this one; swipe left → the one used longest ago (cycles).</summary>
     static void SwitchApp(bool previous)
     {
-        var apps = WindowTracker.GetAppWindows().Where(w => !w.Minimized)
+        // all apps, also those left by going home (minimised), most recent first
+        var apps = WindowTracker.GetAppWindows()
             .GroupBy(w => w.GroupKey).Select(g => g.First()).ToList();
+        if (apps.Count > 0) AppSnapshots.Capture(apps[0].Hwnd);
         if (apps.Count < 2) return;
         var target = previous ? apps[1] : apps[^1];
         WindowTracker.Activate(target.Hwnd);

@@ -320,6 +320,7 @@ public sealed class Shell
         {
             _corners.Paused = want;
             _corners.Update();
+            PanelWindow.Touch = want;
             _menuBar?.SetTablet(want);
             _dock?.SetTablet(want);
             if (want)
@@ -335,15 +336,26 @@ public sealed class Shell
             {
                 _indicator?.Close(); _indicator = null;
                 _home?.CloseHome(); _home = null;
+                TabletSwitcher.Current?.CloseQuietly();
+                AppSnapshots.Clear();
             }
         }
         catch (Exception ex) { Log.Error("tablet layout", ex); }
     }
 
     /// <summary>iPad: apps open full screen, and the home bar shows only over an app.</summary>
+    IntPtr _tabletLastApp;
+
     void TabletForeground(IntPtr hwnd)
     {
         if (_indicator == null) return;
+        // keep a picture of the app being left, for the app switcher
+        if (_tabletLastApp != IntPtr.Zero && _tabletLastApp != hwnd)
+        {
+            var leaving = _tabletLastApp;
+            Application.Current.Dispatcher.BeginInvoke(() => AppSnapshots.Capture(leaving), DispatcherPriority.Background);
+        }
+        if (WindowTracker.IsAppWindow(hwnd) && !WindowTracker.IsOwn(hwnd)) _tabletLastApp = hwnd;
         if (WindowTracker.IsAppWindow(hwnd) && !WindowTracker.IsOwn(hwnd))
         {
             TabletMode.MaximizeIfApp(hwnd);
@@ -359,7 +371,8 @@ public sealed class Shell
         _cc?.HidePanel(); _nc?.HidePanel();
         if (_mc != null) _mc.CloseAnimated();
         foreach (var w in WindowTracker.GetAppWindows())
-            if (!w.Minimized) Native.ShowWindowAsync(w.Hwnd, 6 /*SW_MINIMIZE*/);
+            if (!w.Minimized) { AppSnapshots.Capture(w.Hwnd); Native.ShowWindowAsync(w.Hwnd, 6 /*SW_MINIMIZE*/); }
+        _tabletLastApp = IntPtr.Zero;
         _indicator?.Hide();
         _dock?.Peek();
     }
@@ -390,6 +403,7 @@ public sealed class Shell
 
     void OpenMissionControl(string? onlyApp)
     {
+        if (_tablet && onlyApp == null) { _cc?.HidePanel(); _nc?.HidePanel(); TabletSwitcher.Toggle(this); return; } // iPad app switcher
         if (_mc != null) { _mc.CloseAnimated(); return; } // same gesture again closes it
         if (LaunchpadWindow.Current != null) LaunchpadWindow.Current.Dismiss();
         _cc?.HidePanel(); _nc?.HidePanel();

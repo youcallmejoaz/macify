@@ -218,6 +218,11 @@ public sealed class SettingsWindow : Window
             v => v switch { "On" => "Always", "Off" => "Never", _ => "When folded into tablet" },
             s => s.TabletUI, (s, v) => s.TabletUI = v,
             "Home screen of apps, status bar, big Dock and a home bar: swipe up to go home, swipe up and hold for Mission Control, swipe sideways to switch apps.");
+        Row("Windows edge swipes", new StackPanel { Orientation = Orientation.Horizontal, Children = {
+                Ui.MacButton("Turn off", () => EdgeSwipes(false)),
+                new Border { Width = 8 },
+                Ui.MacButton("Turn on", () => EdgeSwipes(true)) } },
+            "Stops Windows' own Notification and Widgets panels from sliding in when a finger swipes in from the screen edge. Windows asks for admin once; sign out and back in for it to apply.");
         Group("Restore");
         Row("Put everything back the way Windows had it", Ui.MacButton("Restore Windows defaults", () =>
         {
@@ -225,6 +230,21 @@ public sealed class SettingsWindow : Window
                 _shell.RestoreDefaults();
         }));
         Row("Quit Macify", Ui.MacButton("Quit", () => _shell.Quit()), "Everything Macify changed is restored when it quits.");
+    }
+
+    void EdgeSwipes(bool on)
+    {
+        var args = on ? @"delete HKLM\SOFTWARE\Policies\Microsoft\Windows\EdgeUI /v AllowEdgeSwipe /f"
+                      : @"add HKLM\SOFTWARE\Policies\Microsoft\Windows\EdgeUI /v AllowEdgeSwipe /t REG_DWORD /d 0 /f";
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("reg.exe", args)
+                { UseShellExecute = true, Verb = "runas", WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden });
+            p?.WaitForExit(10000);
+            if (p is { HasExited: true, ExitCode: 0 } || (on && p is { HasExited: true }))
+                MessageBox.Show(this, "Done. Sign out of Windows and back in for it to take effect.", "Edge swipes");
+        }
+        catch (System.ComponentModel.Win32Exception) { /* admin prompt declined */ }
     }
 
     void Appearance()

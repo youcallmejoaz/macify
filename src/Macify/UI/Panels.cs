@@ -17,12 +17,16 @@ public abstract class PanelWindow : Window
 {
     protected readonly Border Frame;
     DateTime _closedAt = DateTime.MinValue;
+    readonly double _baseWidth;
+
+    /// <summary>Tablet mode: panels are drawn larger so every control is finger-sized.</summary>
+    public static bool Touch;
 
     protected PanelWindow(double width, double radius = 16)
     {
         AllowsTransparency = true;
         Background = Brushes.Transparent;
-        Width = width;
+        Width = _baseWidth = width;
         SizeToContent = SizeToContent.Height;
         WinChrome.MakeShellWindow(this, noActivate: false);
         Frame = new Border { CornerRadius = new CornerRadius(radius), BorderThickness = new Thickness(0.8), Padding = new Thickness(10) };
@@ -47,6 +51,9 @@ public abstract class PanelWindow : Window
     {
         OnOpening();
         var (b, _, scale) = Native.PrimaryMonitor();
+        double k = Touch ? Math.Min(1.35, (b.Width / scale - 24) / _baseWidth) : 1;
+        Frame.LayoutTransform = k == 1 ? Transform.Identity : new ScaleTransform(k, k);
+        Width = _baseWidth * k;
         Left = b.Right / scale - Width - 8;
         Top = b.Top / scale + MenuBar.HeightDip + 6;
         BeginAnimation(OpacityProperty, null);
