@@ -4,11 +4,11 @@ $out = "shots/tablet"
 Start-Process dist\Macify.exe -ArgumentList '--portable','--startup'
 Start-Sleep 20; Shot "01-home"
 $cx = [int]($b.Width / 2); $h = $b.Height
-Start-Process notepad; Start-Sleep 4; Shot "02-app-open"
+Start-Process notepad; Start-Sleep 8; Shot "02-app-open"
 Drag $cx ($h - 10) $cx ($h - 300) 150; Start-Sleep 1; Shot "03-flick-home"
-Start-Process cmd; Start-Sleep 3
+Start-Process cmd; Start-Sleep 8
 Drag $cx ($h - 10) $cx ($h - 300) 150; Start-Sleep 1; Shot "04-home-with-recents"
-Start-Process powershell; Start-Sleep 4
+Start-Process powershell; Start-Sleep 8
 Drag $cx ($h - 10) $cx ($h - 260) 500 500; Start-Sleep 1; Shot "05-switcher"
 Drag ($cx + 200) ($h / 2) ($cx - 200) ($h / 2) 250; Start-Sleep 1; Shot "06-switcher-scrolled"
 Drag ($cx) ($h / 2) ($cx) 40 200; Start-Sleep 1; Shot "07-switcher-card-closed"
