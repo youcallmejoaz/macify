@@ -2,7 +2,8 @@ $out = "shots/tablet"
 . "$PSScriptRoot/common.ps1"
 '{"TabletUI":"On","StartAtLogin":false}' | Set-Content "$dir\settings.json"
 Start-Process dist\Macify.exe -ArgumentList '--portable','--startup'
-Start-Sleep 25; Shot "01-home"
+Start-Sleep 25
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3; Shot "01-home"
 $cx = [int]($b.Width / 2); $h = $b.Height; $w = $b.Width
 # jiggle mode: touch and hold empty space
 Drag ($w - 120) ($h / 2) ($w - 120) ($h / 2) 0 900; Start-Sleep 1; Shot "02-jiggle"
