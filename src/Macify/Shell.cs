@@ -233,6 +233,7 @@ public sealed class Shell
         _menuBar?.OnForegroundChanged();
         if (_tablet && Settings.Current.DebugPager) { Native.GetWindowThreadProcessId(hwnd, out uint dp); Log.Info($"fg event: {Native.GetClass(hwnd)} / {Native.GetProcessPath(dp)}"); }
         if (_tablet && CatchWindowsShell(hwnd)) return;
+        if (_tablet && DesktopInFront(hwnd)) return;
         if (_tablet) TabletForeground(hwnd);
         CheckFullscreen();
         _dock?.RequestRefresh();
@@ -261,6 +262,17 @@ public sealed class Shell
     }
 
     long _caughtAt;
+
+    /// <summary>Tablet: the Windows desktop took the focus (after "Show desktop", or the last app went away):
+    /// the home screen is what belongs there, so put it back in front of the desktop.</summary>
+    bool DesktopInFront(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || _home == null || Native.GetClass(hwnd) is not ("Progman" or "WorkerW")) return false;
+        _home.Resurface();
+        _dock?.EnsureOnHome();
+        _indicator?.Hide();
+        return false; // let the rest of the foreground handling run too
+    }
 
     /// <summary>Tablet mode keeps Windows' own shell out of sight: Start (bottom-edge swipe) becomes "go home",
     /// Task View (three-finger swipe up) becomes Macify's app switcher. Returns true when it caught one.
@@ -393,6 +405,7 @@ public sealed class Shell
                 Taskbar.SetWindowsTouchGestures(false);
                 _home ??= IPadHomeWindow.Create();
                 _indicator ??= new HomeIndicator(this);
+                Application.Current.Dispatcher.BeginInvoke(TabletSwitcher.Prewarm, DispatcherPriority.ApplicationIdle);
                 var fg = Native.GetForegroundWindow();
                 TabletMode.MaximizeIfApp(fg);
                 TabletForeground(fg);
@@ -427,7 +440,6 @@ public sealed class Shell
         // self-healing: whatever Windows did (show desktop, three-finger swipes, a shell flyout), the home screen comes
         // back over the desktop and the Dock is there on it
         CheckFullscreen();
-        if (_home != null && _home.CoveredByDesktop()) { Log.Info("tablet: desktop covered the home screen, bringing it back"); _home.Resurface(); }
         _dock?.EnsureOnHome();
         var fg = Native.GetForegroundWindow();
         if (fg != _seenFg)
@@ -435,6 +447,7 @@ public sealed class Shell
             _seenFg = fg;
             if (Settings.Current.DebugPager) { Native.GetWindowThreadProcessId(fg, out uint pid); Log.Info($"fg: {Native.GetClass(fg)} / {Native.GetProcessPath(pid)}"); }
             if (CatchWindowsShell(fg)) return;
+            if (DesktopInFront(fg)) return;
         }
         bool app = IsTabletApp(fg);
         if (app == _indicator.IsVisible && fg == _watchFg) return;

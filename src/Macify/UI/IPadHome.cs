@@ -552,28 +552,27 @@ public sealed class IPadHomeWindow : Window
 
     static bool _allowTop;
 
-    /// <summary>True when Windows' desktop (Progman/WorkerW) sits above the home screen: "Show desktop"
-    /// (Win+D, three-finger swipe down) raises it over everything that can't be minimised.</summary>
-    public bool CoveredByDesktop()
-    {
-        var h = new WindowInteropHelper(this).Handle;
-        if (h == IntPtr.Zero || !IsVisible) return false;
-        for (IntPtr w = Native.GetWindow(h, 3 /*GW_HWNDPREV*/); w != IntPtr.Zero; w = Native.GetWindow(w, 3))
-            if (Native.IsWindowVisible(w) && Native.GetClass(w) is "Progman" or "WorkerW") return true;
-        return false;
-    }
-
-    /// <summary>Bring the home screen back in front of the desktop. Activating it ends Windows' "show desktop" mode;
-    /// a moment later it goes back to the bottom, under the apps.</summary>
+    /// <summary>Bring the home screen back after Windows' "Show desktop" (Win+D, three-finger swipe down), which puts
+    /// the plain desktop over every window that isn't topmost. The home screen goes topmost and takes the focus for a
+    /// moment, which ends that mode, then returns to the bottom, under the apps.</summary>
     public void Resurface()
     {
         var h = new WindowInteropHelper(this).Handle;
-        if (h == IntPtr.Zero) return;
+        if (h == IntPtr.Zero || _allowTop) return;
         _allowTop = true;
-        Native.SetWindowPos(h, IntPtr.Zero /*HWND_TOP*/, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE);
+        if (Native.IsIconic(h)) Native.ShowWindow(h, Native.SW_SHOWNOACTIVATE);
+        Native.RemoveExStyle(h, Native.WS_EX_NOACTIVATE);
+        Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE);
         WindowTracker.Activate(h);
-        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
-        t.Tick += (_, _) => { t.Stop(); _allowTop = false; Native.SetWindowPos(h, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE); };
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            Native.AddExStyle(h, Native.WS_EX_NOACTIVATE);
+            Native.SetWindowPos(h, Native.HWND_NOTOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+            Native.SetWindowPos(h, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+            _allowTop = false;
+        };
         t.Start();
     }
 
