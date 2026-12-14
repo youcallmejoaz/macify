@@ -101,7 +101,12 @@ Fold the screen back and Macify becomes a touch-friendly Mac (the desktop turns 
   - swipe up and rest your finger = app switcher
   - short swipe up and rest = show the Dock
   - swipe left/right along the bar = switch apps
-- **No Windows Start menu**: while tablet mode is on, Windows' touch-taskbar swipe is turned off (restored afterwards), and if Windows still opens Start from a bottom swipe, Macify closes it and goes home. Set the Windows key to "Start" in Settings to keep Start.
+- **Windows stays out of the way**: Windows' own touch gestures are mapped onto the Mac ones instead of breaking out of the layout.
+  - bottom-edge swipe that opens Start → home (Windows' touch-taskbar swipe is also turned off while tablet mode is on, and restored afterwards)
+  - three-finger swipe up / Win+Tab (Task View) → Macify's app switcher
+  - three-finger swipe down / Win+D (Show desktop) → home screen, with the Dock
+  - the Dock always comes back on the home screen
+  - set the Windows key to "Start" in Settings to keep the Start menu
 - Apps open maximised. Hot corners pause.
 
 It follows the posture Windows reports (`ConvertibleSlateMode`). If your device doesn't report it, set Settings › General › Tablet mode to Always / Never.
