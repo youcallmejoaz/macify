@@ -331,9 +331,14 @@ public sealed class Shell
                 var fg = Native.GetForegroundWindow();
                 TabletMode.MaximizeIfApp(fg);
                 TabletForeground(fg);
+                // some apps (Windows Terminal, Store apps) come forward before they're visible, so the event alone
+                // can miss them: re-check the front window twice a second
+                _tabletWatch ??= new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => TabletWatch(), Application.Current.Dispatcher);
+                _tabletWatch.Start();
             }
             else
             {
+                _tabletWatch?.Stop();
                 _indicator?.Close(); _indicator = null;
                 _home?.CloseHome(); _home = null;
                 TabletSwitcher.Current?.CloseQuietly();
@@ -346,6 +351,22 @@ public sealed class Shell
     /// <summary>iPad: apps open full screen, and the home bar shows only over an app.</summary>
     IntPtr _tabletLastApp;
 
+    DispatcherTimer? _tabletWatch;
+    IntPtr _watchFg;
+
+    void TabletWatch()
+    {
+        if (_indicator == null || TabletSwitcher.Current != null) return;
+        var fg = Native.GetForegroundWindow();
+        bool app = IsTabletApp(fg);
+        if (app == _indicator.IsVisible && fg == _watchFg) return;
+        if ((DateTime.Now - _homeAt).TotalMilliseconds < 1200) return; // windows are still on their way down
+        _watchFg = fg;
+        TabletForeground(fg);
+    }
+
+    static bool IsTabletApp(IntPtr h) => WindowTracker.IsAppWindow(h) && !WindowTracker.IsOwn(h) && !Native.IsIconic(h);
+
     void TabletForeground(IntPtr hwnd)
     {
         if (_indicator == null) return;
@@ -355,9 +376,9 @@ public sealed class Shell
             var leaving = _tabletLastApp;
             Application.Current.Dispatcher.BeginInvoke(() => AppSnapshots.Capture(leaving), DispatcherPriority.Background);
         }
-        if (WindowTracker.IsAppWindow(hwnd) && !WindowTracker.IsOwn(hwnd)) _tabletLastApp = hwnd;
-        if (WindowTracker.IsAppWindow(hwnd) && !WindowTracker.IsOwn(hwnd))
+        if (IsTabletApp(hwnd))
         {
+            _tabletLastApp = hwnd;
             if ((DateTime.Now - _homeAt).TotalMilliseconds > 1200) TabletMode.MaximizeIfApp(hwnd); // not while windows are on their way down
             _indicator.Show();
         }
