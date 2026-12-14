@@ -358,7 +358,7 @@ public sealed class Shell
         if (WindowTracker.IsAppWindow(hwnd) && !WindowTracker.IsOwn(hwnd)) _tabletLastApp = hwnd;
         if (WindowTracker.IsAppWindow(hwnd) && !WindowTracker.IsOwn(hwnd))
         {
-            TabletMode.MaximizeIfApp(hwnd);
+            if ((DateTime.Now - _homeAt).TotalMilliseconds > 1200) TabletMode.MaximizeIfApp(hwnd); // not while windows are on their way down
             _indicator.Show();
         }
         else if (!WindowTracker.IsOwn(hwnd)) _indicator.Hide(); // desktop / home screen
@@ -366,8 +366,11 @@ public sealed class Shell
 
     /// <summary>Swipe up from the home bar: back to the home screen. Minimises apps rather than Win+D,
     /// which would hide the home screen too.</summary>
+    DateTime _homeAt;
+
     public void GoHome()
     {
+        _homeAt = DateTime.Now;
         _cc?.HidePanel(); _nc?.HidePanel();
         if (_mc != null) _mc.CloseAnimated();
         foreach (var w in WindowTracker.GetAppWindows())

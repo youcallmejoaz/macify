@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Threading;
 using System.Linq;
 using System.Windows;
@@ -26,8 +27,12 @@ public sealed class HomeIndicator
     Point _start;
     DateTime _startAt;
     bool _down;
-    Point _lastMove;
-    DateTime _lastMoveAt;
+    // finger tracking runs on its own thread so a busy UI thread can't blur "still moving" vs "resting"
+    volatile bool _polling;
+    long _lastMoveTick;                     // Environment.TickCount64 of the last real movement
+    long _liftTick;                         // when the finger came up (0 = still down)
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
     readonly DispatcherTimer _track;
     bool _darkPill;
     readonly DispatcherTimer _contrast;
@@ -48,7 +53,7 @@ public sealed class HomeIndicator
         };
         SetPill(dark: true);
         // like iPadOS: the pill turns dark over light content and light over dark content
-        _contrast = new DispatcherTimer(TimeSpan.FromMilliseconds(350), DispatcherPriority.Background, (_, _) => UpdateContrast(), Dispatcher.CurrentDispatcher);
+        _contrast = new DispatcherTimer(TimeSpan.FromMilliseconds(1000), DispatcherPriority.Background, (_, _) => UpdateContrast(), Dispatcher.CurrentDispatcher);
         root.Children.Add(_pill);
         _win.Content = root;
 
@@ -56,7 +61,12 @@ public sealed class HomeIndicator
         // down the (invisible) indicator grows to cover the screen: the whole swipe stays ours.
         root.MouseLeftButtonDown += (_, e) =>
         {
-            _down = true; _start = _lastMove = Cursor(); _startAt = _lastMoveAt = DateTime.Now;
+            _down = true; _startAt = DateTime.Now;
+            // where the finger actually landed (from the event), not where it is by the time we get here
+            var sp = root.PointToScreen(e.GetPosition(root));
+            double sc = Native.PrimaryMonitor().Item3;
+            _start = new Point(sp.X / sc, sp.Y / sc);
+            StartPolling();
             var (b, _, scale) = Native.PrimaryMonitor();
             _win.Left = b.Left / scale; _win.Width = b.Width / scale; _win.Top = b.Top / scale; _win.Height = b.Height / scale;
             root.CaptureMouse(); e.Handled = true;
@@ -80,11 +90,30 @@ public sealed class HomeIndicator
         return new Point(p.X / scale, p.Y / scale);
     }
 
+    void StartPolling()
+    {
+        Interlocked.Exchange(ref _lastMoveTick, Environment.TickCount64);
+        Interlocked.Exchange(ref _liftTick, 0);
+        int vk = GetSystemMetrics(23 /*SM_SWAPBUTTON*/) != 0 ? 2 : 1;
+        _polling = true;
+        new Thread(() =>
+        {
+            Native.GetCursorPos(out var last);
+            while (_polling)
+            {
+                Thread.Sleep(8);
+                Native.GetCursorPos(out var p);
+                int ddx = p.X - last.X, ddy = p.Y - last.Y;
+                if (ddx * ddx + ddy * ddy > 36) { last = p; Interlocked.Exchange(ref _lastMoveTick, Environment.TickCount64); } // still travelling
+                if ((GetAsyncKeyState(vk) & 0x8000) == 0) { Interlocked.CompareExchange(ref _liftTick, Environment.TickCount64, 0); break; }
+            }
+        }) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = "home bar" }.Start();
+    }
+
     void Track()
     {
         if (!_down) { _track.Stop(); return; }
         var c = Cursor();
-        if ((c - _lastMove).Length > 6) { _lastMove = c; _lastMoveAt = DateTime.Now; } // still travelling
         _pill.RenderTransform = new TranslateTransform(0, Math.Clamp((c.Y - _start.Y) * 0.25, -14, 0)); // pill follows a little
     }
 
@@ -93,8 +122,10 @@ public sealed class HomeIndicator
         Track();
         _track.Stop();
         _down = false;
+        _polling = false;
         var p = Cursor();
-        double dx = p.X - _start.X, dy = p.Y - _start.Y, ms = (DateTime.Now - _lastMoveAt).TotalMilliseconds; // how long the finger rested before lifting
+        double dx = p.X - _start.X, dy = p.Y - _start.Y, lift = Interlocked.Read(ref _liftTick),
+               ms = (lift != 0 ? lift : Environment.TickCount64) - Interlocked.Read(ref _lastMoveTick); // how long the finger rested before lifting
         _pill.RenderTransform = null;
         Mouse.Capture(null);
         Place();
@@ -145,7 +176,7 @@ public sealed class HomeIndicator
         if (Math.Abs(dx) > 70 && Math.Abs(dx) > Math.Abs(dy) * 1.3) { SwitchApp(dx > 0); return; }
         // iPadOS rules: lift while still moving = home; rest the finger first = app switcher (far) or Dock (short)
         if (dy > -25) return;                                      // a tap: nothing
-        Log.Info($"home bar: dy={dy:0} rest={(DateTime.Now - _lastMoveAt).TotalMilliseconds:0}ms");
+        Log.Info($"home bar: dx={dx:0} dy={dy:0} rest={ms:0}ms");
         bool rested = ms > 180;
         if (!rested && dy < -100) { _shell.GoHome(); return; }
         if (rested && dy < -110) { _shell.ShowMissionControl(); return; }

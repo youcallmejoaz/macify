@@ -202,7 +202,7 @@ public sealed class MenuBar
         IntPtr h = new System.Windows.Interop.WindowInteropHelper(_win).Handle;
         if (on)
         {
-            _tint ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(400), System.Windows.Threading.DispatcherPriority.Background, (_, _) => UpdateTint(), _win.Dispatcher);
+            _tint ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(900), System.Windows.Threading.DispatcherPriority.Background, (_, _) => UpdateTint(), _win.Dispatcher);
             _tintState = -1;
             UpdateTint();
             _tint.Start();
