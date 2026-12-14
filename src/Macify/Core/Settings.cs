@@ -20,6 +20,8 @@ public sealed class Settings
 {
     // General
     public bool StartAtLogin { get; set; } = true;
+    /// <summary>Skip Windows' delay for login apps (per user, also speeds up other startup apps).</summary>
+    public bool InstantStartup { get; set; } = true;
     public bool HideTaskbar { get; set; } = true;
     public string Appearance { get; set; } = "System";   // System | Light | Dark | Auto
     public string LightTime { get; set; } = "07:00";
@@ -41,6 +43,8 @@ public sealed class Settings
     public List<string>? HomeApps { get; set; }
     /// <summary>Tablet mode: recently opened apps, for App Library Suggestions.</summary>
     public List<string>? RecentApps { get; set; }
+    /// <summary>Launchpad arrangement (AppsFolder ids), set by dragging icons in jiggle mode.</summary>
+    public List<string>? LaunchpadOrder { get; set; }
 
     // Menu bar
     public bool MenuBarEnabled { get; set; } = true;

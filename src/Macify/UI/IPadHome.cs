@@ -122,6 +122,10 @@ public sealed class IPadHomeWindow : Window
         PreviewMouseLeftButtonUp += OnUp;
         MouseRightButtonUp += (_, e) => { if (!_editing && OnHomePage) { e.Handled = true; SetEditing(true); } };
         MouseWheel += OnWheel;
+        // two-finger sideways swipe on a touchpad drags the pages (vertical stays for App Library scrolling)
+        new WheelPager(this, () => _page, () => LibraryPage + 1,
+            off => { _stripX.BeginAnimation(TranslateTransform.XProperty, null); _stripX.X = -_page * Width - off; },
+            p => GoTo(p, true), () => _overlay.Visibility != Visibility.Visible && _mode == "", vertical: false);
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Escape) return;

@@ -47,7 +47,6 @@ public sealed class LaunchpadWindow : Window
     int _cols, _rows, _page, _pages, _selected = -1;
     double _pageW, _pageH;
     bool _closing;
-    DateTime _lastWheel;
 
     public static LaunchpadWindow? Current { get; private set; }
 
@@ -138,11 +137,23 @@ public sealed class LaunchpadWindow : Window
         };
         Deactivated += (_, _) => { if (!_home && !_closing && !_menuOpen) Dismiss(); };
         // swipe between pages with a finger (or a mouse drag)
-        PreviewMouseLeftButtonDown += (_, e) => { _dragStart = e.GetPosition(this); _dragging = false; _swiped = false; _pressed = true; };
+        PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            _dragStart = e.GetPosition(this); _dragging = false; _swiped = false; _pressed = true;
+            _pressIdx = TileFrom(e.OriginalSource)?.Tag is int i ? i : -1;
+            if (_search.Text.Length == 0) { _hold.Stop(); _hold.Start(); } // Mac: click and hold to jiggle (rearrange)
+        };
         PreviewMouseMove += (_, e) =>
         {
-            if (!_pressed || e.LeftButton != MouseButtonState.Pressed) { _pressed = false; return; }
+            if (!_pressed || e.LeftButton != MouseButtonState.Pressed) { _pressed = false; _hold.Stop(); return; }
             double dx = e.GetPosition(this).X - _dragStart.X, dy = e.GetPosition(this).Y - _dragStart.Y;
+            if (Math.Abs(dx) + Math.Abs(dy) > 8) _hold.Stop();
+            if (_editing && _pressIdx >= 0 && (_ghost != null || Math.Abs(dx) + Math.Abs(dy) > 6))
+            {
+                if (_ghost == null) StartGhost();
+                MoveGhost(e.GetPosition(this));
+                return;
+            }
             if (!_dragging && Math.Abs(dx) > 24 && Math.Abs(dx) > Math.Abs(dy)) { _dragging = true; CaptureMouse(); }
             if (_dragging)
             {
@@ -153,6 +164,8 @@ public sealed class LaunchpadWindow : Window
         PreviewMouseLeftButtonUp += (_, e) =>
         {
             _pressed = false;
+            _hold.Stop();
+            if (_ghost != null) { DropGhost(e.GetPosition(this)); _swiped = true; e.Handled = true; return; }
             if (!_dragging) return;
             _dragging = false; _swiped = true;
             ReleaseMouseCapture();
@@ -161,9 +174,14 @@ public sealed class LaunchpadWindow : Window
             e.Handled = true;
         };
         PreviewKeyDown += OnKey;
-        MouseWheel += OnWheel;
+        new WheelPager(this, () => _page, () => _pages,
+            off => { _stripX.BeginAnimation(TranslateTransform.XProperty, null); _stripX.X = -_page * Width - off; },
+            p => GoTo(p, true), () => !_dragging && _ghost == null);
+        _ghostLayer = new Canvas { IsHitTestVisible = false };
+        _root.Children.Add(_ghostLayer);
+        _hold = new DispatcherTimer(TimeSpan.FromMilliseconds(600), DispatcherPriority.Input, (_, _) => HoldFired(), Dispatcher) { IsEnabled = false };
         // a click on empty space closes, like macOS
-        _root.MouseLeftButtonUp += (_, e) => { if (!_home && !_swiped && !_closing && e.OriginalSource is not TextBox && TileFrom(e.OriginalSource) == null && !IsInside(e.OriginalSource, searchBox) && !IsInside(e.OriginalSource, _dots)) Dismiss(); };
+        _root.MouseLeftButtonUp += (_, e) => { if (_editing && !_swiped && TileFrom(e.OriginalSource) == null) { SetEditing(false); return; } if (!_home && !_editing && !_swiped && !_closing && e.OriginalSource is not TextBox && TileFrom(e.OriginalSource) == null && !IsInside(e.OriginalSource, searchBox) && !IsInside(e.OriginalSource, _dots)) Dismiss(); };
         Closed += (_, _) => { if (Current == this) Current = null; AppCatalog.Loaded -= OnCatalogLoaded; };
     }
 
@@ -256,6 +274,14 @@ public sealed class LaunchpadWindow : Window
             .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
             .Where(a => seen.Add(a.Name))
             .ToList();
+        // your own arrangement first (Mac keeps it); apps you haven't placed follow, newest installs last
+        var order = Settings.Current.LaunchpadOrder;
+        if (order is { Count: > 0 })
+        {
+            var rank = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < order.Count; i++) rank.TryAdd(order[i], i);
+            _all = _all.Select((a, i) => (a, r: rank.TryGetValue(a.Id, out var r) ? r : order.Count + i)).OrderBy(x => x.r).Select(x => x.a).ToList();
+        }
         Filter();
     }
 
@@ -329,7 +355,9 @@ public sealed class LaunchpadWindow : Window
         if (!_home) tile.MouseEnter += (_, _) => Select(index); // no hover highlight on a touch home screen
         tile.MouseLeftButtonDown += (_, e) => { e.Handled = true; tile.Opacity = 0.6; };
         tile.MouseLeave += (_, _) => tile.Opacity = 1;
-        tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; tile.Opacity = 1; if (!_swiped) LaunchApp(app); };
+        tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; tile.Opacity = 1; if (!_swiped && !_editing) LaunchApp(app); };
+        img.RenderTransform = new RotateTransform(); img.RenderTransformOrigin = new Point(0.5, 0.5);
+        if (_editing) Wiggle(img, true);
         tile.MouseRightButtonUp += (_, e) => { e.Handled = true; ShowMenu(app, tile); };
         _tiles.Add(tile);
 
@@ -379,20 +407,13 @@ public sealed class LaunchpadWindow : Window
     }
 
     // ------------------------------------------------------------------ input
-    void OnWheel(object sender, MouseWheelEventArgs e)
-    {
-        if ((DateTime.Now - _lastWheel).TotalMilliseconds < 350) return; // one notch / one swipe = one page
-        _lastWheel = DateTime.Now;
-        GoTo(_page + (e.Delta < 0 ? 1 : -1), true);
-        e.Handled = true;
-    }
-
     void OnKey(object sender, KeyEventArgs e)
     {
         switch (e.Key)
         {
             case Key.Escape:
-                if (_search.Text.Length > 0) _search.Text = ""; else if (!_home) Dismiss();
+                if (_editing) SetEditing(false);
+                else if (_search.Text.Length > 0) _search.Text = ""; else if (!_home) Dismiss();
                 e.Handled = true; break;
             case Key.Enter:
                 if (_selected >= 0 && _selected < _shown.Count) LaunchApp(_shown[_selected]);
@@ -486,5 +507,84 @@ public sealed class LaunchpadWindow : Window
         _menuOpen = true;
         menu.Closed += (_, _) => { _menuOpen = false; if (!IsActive && !_closing) Activate(); };
         Ui.ShowMenu(menu, target, PlacementMode.MousePoint, 0, 0);
+    }
+
+    // ------------------------------------------------------------------ jiggle: click and hold, drag to rearrange (like macOS)
+    bool _editing;
+    int _pressIdx = -1;
+    Image? _ghost;
+    Canvas _ghostLayer = null!;
+    DispatcherTimer _hold = null!;
+    long _edgeSince;
+    static readonly Random Rng = new();
+
+    void HoldFired()
+    {
+        _hold.Stop();
+        if (!_pressed || _dragging) return;
+        _swiped = true; // this press doesn't launch anything
+        SetEditing(true);
+    }
+
+    void SetEditing(bool on)
+    {
+        if (_editing == on) return;
+        _editing = on;
+        foreach (var t in _tiles)
+            if (t.Child is StackPanel { Children.Count: > 0 } st && st.Children[0] is Image img) Wiggle(img, on);
+    }
+
+    static void Wiggle(Image img, bool on)
+    {
+        if (img.RenderTransform is not RotateTransform r) return;
+        if (!on) { r.BeginAnimation(RotateTransform.AngleProperty, null); r.Angle = 0; return; }
+        var a = new DoubleAnimation(-2, 2, TimeSpan.FromMilliseconds(125 + Rng.Next(30)))
+        {
+            AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, BeginTime = TimeSpan.FromMilliseconds(Rng.Next(120)),
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+        };
+        Timeline.SetDesiredFrameRate(a, 30);
+        r.BeginAnimation(RotateTransform.AngleProperty, a);
+    }
+
+    void StartGhost()
+    {
+        if (_pressIdx < 0 || _pressIdx >= _tiles.Count) return;
+        var tile = _tiles[_pressIdx];
+        var src = (tile.Child as StackPanel)?.Children[0] is Image i ? i.Source : null;
+        _ghost = new Image { Source = src, Width = IconSize * 1.12, Height = IconSize * 1.12, Opacity = 0.92 };
+        _ghostLayer.Children.Add(_ghost);
+        tile.Opacity = 0.25;
+        CaptureMouse();
+    }
+
+    void MoveGhost(Point p)
+    {
+        if (_ghost == null) return;
+        Canvas.SetLeft(_ghost, p.X - _ghost.Width / 2); Canvas.SetTop(_ghost, p.Y - _ghost.Height / 2);
+        // hold at the left/right edge to flip pages, like macOS
+        bool edge = p.X < 40 || p.X > Width - 40;
+        if (!edge) { _edgeSince = 0; return; }
+        if (_edgeSince == 0) { _edgeSince = Environment.TickCount64; return; }
+        if (Environment.TickCount64 - _edgeSince > 650) { _edgeSince = 0; GoTo(_page + (p.X < 40 ? -1 : 1), true); }
+    }
+
+    void DropGhost(Point p)
+    {
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        _ghostLayer.Children.Clear(); _ghost = null;
+        if (_pressIdx < 0 || _pressIdx >= _shown.Count || _search.Text.Length > 0) { Build(); return; }
+        // the cell under the pointer on the page now showing
+        double pageLeft = (Width - _cols * Cell) / 2, pageTop = _home ? 48 + (_pageH - _rows * RowH) / 2 : 110;
+        int col = Math.Clamp((int)((p.X - pageLeft) / Cell), 0, _cols - 1), row = Math.Clamp((int)((p.Y - pageTop) / RowH), 0, _rows - 1);
+        int target = Math.Clamp(_page * PerPage + row * _cols + col, 0, _all.Count - 1);
+        var app = _shown[_pressIdx];
+        _all.Remove(app);
+        _all.Insert(Math.Min(target, _all.Count), app);
+        Settings.Current.LaunchpadOrder = _all.Select(a => a.Id).ToList();
+        Settings.Commit();
+        int keep = _page;
+        Filter();
+        GoTo(keep, false);
     }
 }

@@ -105,6 +105,7 @@ public static class Installer
     /// because the Macify toggle is the switch that counts.</summary>
     public static void SetStartAtLogin(bool on)
     {
+        SetInstantStartup(on && Settings.Current.InstantStartup);
         try
         {
             using var k = Registry.CurrentUser.CreateSubKey(RunKey, true);
@@ -123,6 +124,30 @@ public static class Installer
             }
         }
         catch (Exception ex) { Log.Error("startup", ex); }
+    }
+
+    const string SerializeKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize";
+
+    /// <summary>Windows holds back login apps for several seconds after the desktop appears. This per-user switch
+    /// (no admin) lets them start straight away, so the Dock and menu bar are there as soon as the desktop is.
+    /// It applies to this user's other startup apps too.</summary>
+    public static void SetInstantStartup(bool on)
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.CreateSubKey(SerializeKey, true);
+            if (on)
+            {
+                if (k.GetValue("StartupDelayInMSec") is not int v || v != 0) k.SetValue("StartupDelayInMSec", 0, RegistryValueKind.DWord);
+                if (k.GetValue("WaitForIdleState") is not int w || w != 0) k.SetValue("WaitForIdleState", 0, RegistryValueKind.DWord);
+            }
+            else
+            {
+                if (k.GetValue("StartupDelayInMSec") != null) k.DeleteValue("StartupDelayInMSec");
+                if (k.GetValue("WaitForIdleState") != null) k.DeleteValue("WaitForIdleState");
+            }
+        }
+        catch (Exception ex) { Log.Error("instant startup", ex); }
     }
 
     // ------------------------------------------------------------------ crash recovery
