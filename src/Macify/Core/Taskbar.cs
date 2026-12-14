@@ -94,4 +94,32 @@ public static class Taskbar
         IntPtr tray = Tray;
         if (tray != IntPtr.Zero && Native.IsWindowVisible(tray)) SetVisible(false);
     }
+
+    const string AdvKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+
+    /// <summary>Tablet mode: turn off Windows' touch-optimised taskbar, whose bottom-edge swipe opens Start and
+    /// steals the swipe from Macify's home bar. The old value is kept and put back when tablet mode ends or Macify quits.</summary>
+    public static void SetWindowsTouchGestures(bool on)
+    {
+        try
+        {
+            var s = Settings.Current;
+            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(AdvKey);
+            if (!on)
+            {
+                if (s.TouchTaskbarBackup == -2) { s.TouchTaskbarBackup = k.GetValue("ExpandableTaskbar") is int v ? v : -1; Settings.Save(); }
+                k.SetValue("ExpandableTaskbar", 0, Microsoft.Win32.RegistryValueKind.DWord);
+            }
+            else
+            {
+                if (s.TouchTaskbarBackup == -2) return;
+                if (s.TouchTaskbarBackup == -1) k.DeleteValue("ExpandableTaskbar", false);
+                else k.SetValue("ExpandableTaskbar", s.TouchTaskbarBackup, Microsoft.Win32.RegistryValueKind.DWord);
+                s.TouchTaskbarBackup = -2; Settings.Save();
+            }
+            // tell Explorer to re-read its taskbar settings
+            Native.SendMessageTimeout(new IntPtr(0xFFFF), 0x001A, IntPtr.Zero, "TraySettings", 2 /*SMTO_ABORTIFHUNG*/, 300, out _);
+        }
+        catch (Exception ex) { Log.Error("touch taskbar", ex); }
+    }
 }

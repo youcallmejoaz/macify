@@ -95,7 +95,7 @@ public sealed class TabletSwitcher : Window
             Log.Info("switcher deactivated by " + Native.GetClass(Native.GetForegroundWindow()));
             Dismiss(null, home: false);
         }; // something else came forward: just get out of the way
-        KeyDown += (_, e) => { if (e.Key == Key.Escape) Dismiss(null, home: false); };
+        KeyDown += (_, e) => { if (e.Key == Key.Escape) { if (Settings.Current.DebugPager) Log.Info($"switcher: Esc at {DateTime.Now:HH:mm:ss.fff}"); Dismiss(null, home: false); } };
         PreviewMouseLeftButtonDown += OnDown;
         PreviewMouseMove += OnMove;
         PreviewMouseLeftButtonUp += OnUp;
@@ -303,6 +303,7 @@ public sealed class TabletSwitcher : Window
     {
         if (_closing) return;
         _closing = true;
+        if (Settings.Current.DebugPager) Log.Info($"switcher: dismiss (home={home}) at {DateTime.Now:HH:mm:ss.fff}");
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(140));
         fade.Completed += (_, _) =>
         {
