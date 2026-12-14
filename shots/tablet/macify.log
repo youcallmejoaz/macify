@@ -1,0 +1,103 @@
+2026-12-14 23:32:28 [INFO] gestures: no precision touchpad
+2026-12-14 23:32:28 [INFO] Macify started in 957 ms
+2026-12-14 23:34:44 [INFO] pager 30 off=0 locked=False page=0
+2026-12-14 23:34:44 [INFO] pager 30 off=30 locked=False page=0
+2026-12-14 23:34:44 [INFO] pager 30 off=60 locked=False page=0
+2026-12-14 23:34:44 [INFO] pager 30 off=90 locked=False page=0
+2026-12-14 23:34:44 [INFO] pager 30 off=120 locked=False page=0
+2026-12-14 23:34:44 [INFO] pager 30 off=150 locked=False page=0
+2026-12-14 23:34:45 [INFO] pager settle 1 off=180
+2026-12-14 23:34:45 [INFO] pager 30 off=0 locked=False page=1
+2026-12-14 23:34:45 [INFO] pager 30 off=30 locked=False page=1
+2026-12-14 23:34:45 [INFO] pager 30 off=60 locked=False page=1
+2026-12-14 23:34:45 [INFO] pager 30 off=90 locked=False page=1
+2026-12-14 23:34:45 [INFO] pager 30 off=120 locked=False page=1
+2026-12-14 23:34:45 [INFO] pager 30 off=150 locked=False page=1
+2026-12-14 23:34:45 [INFO] pager 30 off=180 locked=False page=1
+2026-12-14 23:34:45 [INFO] pager 30 off=210 locked=False page=1
+2026-12-14 23:34:45 [INFO] pager 30 off=240 locked=False page=1
+2026-12-14 23:34:46 [INFO] pager 30 off=270 locked=False page=1
+2026-12-14 23:34:46 [INFO] pager 30 off=300 locked=False page=1
+2026-12-14 23:34:46 [INFO] pager 30 off=330 locked=False page=1
+2026-12-14 23:34:46 [INFO] pager 30 off=360 locked=False page=1
+2026-12-14 23:34:46 [INFO] pager 30 off=390 locked=False page=1
+2026-12-14 23:34:46 [INFO] pager 30 off=420 locked=False page=1
+2026-12-14 23:34:46 [INFO] pager commit 1
+2026-12-14 23:34:46 [INFO] pager 30 off=0 locked=True page=2
+2026-12-14 23:34:46 [INFO] pager 30 off=0 locked=True page=2
+2026-12-14 23:34:46 [INFO] pager 30 off=0 locked=True page=2
+2026-12-14 23:34:46 [INFO] pager 30 off=0 locked=True page=2
+2026-12-14 23:34:46 [INFO] pager 30 off=0 locked=True page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=0 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-30 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-60 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-90 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-120 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-150 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-180 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-210 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-240 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-270 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-300 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-330 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-360 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-390 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager -30 off=-420 locked=False page=2
+2026-12-14 23:34:48 [INFO] pager commit -1
+2026-12-14 23:34:48 [INFO] pager -30 off=0 locked=True page=1
+2026-12-14 23:34:48 [INFO] pager -30 off=0 locked=True page=1
+2026-12-14 23:34:48 [INFO] pager -30 off=0 locked=True page=1
+2026-12-14 23:34:48 [INFO] pager -30 off=0 locked=True page=1
+2026-12-14 23:34:48 [INFO] pager -30 off=0 locked=True page=1
+2026-12-14 23:34:50 [INFO] pager 120 off=0 locked=False page=1
+2026-12-14 23:34:52 [INFO] pager -120 off=0 locked=False page=1
+2026-12-14 23:34:57 [INFO] gestures: no precision touchpad
+2026-12-14 23:35:12 [INFO] gestures: no precision touchpad
+2026-12-14 23:35:12 [INFO] tablet layout on
+2026-12-14 23:35:13 [INFO] fg event: HwndWrapper[Macify;;820ba354-5313-4bf0-ad13-2a8867e70ab0] / D:\a\macify\macify\dist\Macify.exe
+2026-12-14 23:35:13 [INFO] Macify started in 1349 ms
+2026-12-14 23:35:13 [INFO] fg: HwndWrapper[Macify;;820ba354-5313-4bf0-ad13-2a8867e70ab0] / D:\a\macify\macify\dist\Macify.exe
+2026-12-14 23:35:46 [INFO] fg: HwndWrapper[Macify;;7f095332-b828-4099-9eda-a6a10f5fc21c] / D:\a\macify\macify\dist\Macify.exe
+2026-12-14 23:35:49 [INFO] fg: HwndWrapper[Macify;;820ba354-5313-4bf0-ad13-2a8867e70ab0] / D:\a\macify\macify\dist\Macify.exe
+2026-12-14 23:35:53 [INFO] gestures: no precision touchpad
+2026-12-14 23:35:57 [INFO] gestures: no precision touchpad
+2026-12-14 23:36:02 [INFO] fg: HwndWrapper[Macify;;5a3a9e91-584d-4d9b-80d0-7f20bd485864] / D:\a\macify\macify\dist\Macify.exe
+2026-12-14 23:36:03 [INFO] gestures: no precision touchpad
+2026-12-14 23:36:03 [INFO] gestures: no precision touchpad
+2026-12-14 23:36:06 [INFO] fg: HwndWrapper[Macify;;820ba354-5313-4bf0-ad13-2a8867e70ab0] / D:\a\macify\macify\dist\Macify.exe
+2026-12-14 23:36:06 [INFO] fg event: CASCADIA_HOSTING_WINDOW_CLASS / C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.23.20211.0_x64__8wekyb3d8bbwe\WindowsTerminal.exe
+2026-12-14 23:36:06 [INFO] fg: CASCADIA_HOSTING_WINDOW_CLASS / C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.23.20211.0_x64__8wekyb3d8bbwe\WindowsTerminal.exe
+2026-12-14 23:36:13 [INFO] home bar: dx=0 dy=-290 rest=15ms at 23:36:13.466
+2026-12-14 23:36:13 [INFO] fg event: #32770 / C:\Windows\System32\SystemPropertiesPerformance.exe
+2026-12-14 23:36:13 [INFO] fg: #32770 / C:\Windows\System32\SystemPropertiesPerformance.exe
+2026-12-14 23:36:16 [INFO] fg event: Notepad / C:\Windows\System32\notepad.exe
+2026-12-14 23:36:16 [INFO] fg: Notepad / C:\Windows\System32\notepad.exe
+2026-12-14 23:36:25 [INFO] home bar: dx=0 dy=-250 rest=547ms at 23:36:25.593
+2026-12-14 23:36:27 [INFO] switcher: Esc at 23:36:27.658
+2026-12-14 23:36:27 [INFO] switcher: dismiss (home=False) at 23:36:27.659
+2026-12-14 23:36:27 [INFO] fg event: Notepad / C:\Windows\System32\notepad.exe
+2026-12-14 23:36:29 [INFO] home bar: dx=0 dy=-70 rest=484ms at 23:36:29.581
+2026-12-14 23:36:31 [INFO] fg event: Notepad / C:\Windows\System32\notepad.exe
+2026-12-14 23:36:31 [INFO] fg: Notepad / C:\Windows\System32\notepad.exe
+2026-12-14 23:36:37 [INFO] fg event: Windows.UI.Core.CoreWindow / C:\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\SearchHost.exe
+2026-12-14 23:36:37 [INFO] tablet: Start menu came up, closing it and going home
+2026-12-14 23:36:37 [INFO] fg event: Notepad / C:\Windows\System32\notepad.exe
+2026-12-14 23:36:37 [INFO] fg event: Notepad / C:\Windows\System32\notepad.exe
+2026-12-14 23:36:38 [INFO] fg event: #32770 / C:\Windows\System32\SystemPropertiesPerformance.exe
+2026-12-14 23:36:38 [INFO] fg: #32770 / C:\Windows\System32\SystemPropertiesPerformance.exe
+2026-12-14 23:36:41 [INFO] fg event: Notepad / C:\Windows\System32\notepad.exe
+2026-12-14 23:36:42 [INFO] fg: Notepad / C:\Windows\System32\notepad.exe
+2026-12-14 23:36:47 [INFO] fg event: Progman / C:\Windows\explorer.exe
+2026-12-14 23:36:47 [INFO] fg event: Progman / C:\Windows\explorer.exe
+2026-12-14 23:36:47 [INFO] fg: HwndWrapper[Macify;;820ba354-5313-4bf0-ad13-2a8867e70ab0] / D:\a\macify\macify\dist\Macify.exe
+2026-12-14 23:36:50 [INFO] fg event: Notepad / C:\Windows\System32\notepad.exe
+2026-12-14 23:36:50 [INFO] fg: Notepad / C:\Windows\System32\notepad.exe
+2026-12-14 23:36:56 [INFO] fg event: ForegroundStaging / C:\Windows\explorer.exe
+2026-12-14 23:36:56 [INFO] fg: ForegroundStaging / C:\Windows\explorer.exe
+2026-12-14 23:36:57 [INFO] fg event: XamlExplorerHostIslandWindow / C:\Windows\explorer.exe
+2026-12-14 23:36:57 [INFO] fg: XamlExplorerHostIslandWindow / C:\Windows\explorer.exe
+2026-12-14 23:36:57 [INFO] tablet: Task View came up, showing the app switcher
+2026-12-14 23:36:58 [INFO] switcher: Esc at 23:36:58.806
+2026-12-14 23:36:58 [INFO] switcher: dismiss (home=False) at 23:36:58.806
+2026-12-14 23:36:59 [INFO] fg event: Notepad / C:\Windows\System32\notepad.exe
+2026-12-14 23:36:59 [INFO] fg: Notepad / C:\Windows\System32\notepad.exe

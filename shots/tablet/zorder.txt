@@ -1,0 +1,57 @@
+== after switcher gesture
+HwndWrapper[Macify;;72686f57-a8f8-4f2c-8d67-c87e2e456006] | App Switcher | ex=88 cloaked=0
+HwndWrapper[Macify;;a01b285f-a498-4b92-a0b8-b7fe364ade4d] | Macify Home Indicator | ex=8080088 cloaked=0
+HwndWrapper[Macify;;5a3a9e91-584d-4d9b-80d0-7f20bd485864] | Macify Dock | ex=8080088 cloaked=0
+HwndWrapper[Macify;;46fba86a-6bb5-4374-aedc-634c505a531e] | Macify Menu Bar | ex=8080088 cloaked=0
+Notepad | Untitled - Notepad | ex=110 cloaked=0
+#32770 | System Properties | ex=10101 cloaked=0
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+PseudoConsoleWindow |  | ex=8000080 cloaked=0
+CASCADIA_HOSTING_WINDOW_CLASS | C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent | ex=200100 cloaked=0
+HwndWrapper[Macify;;820ba354-5313-4bf0-ad13-2a8867e70ab0] | Home Screen | ex=8000080 cloaked=0
+PseudoConsoleWindow |  | ex=8000080 cloaked=0
+CASCADIA_HOSTING_WINDOW_CLASS | Administrator: Anaconda PowerShell Prompt | ex=200100 cloaked=0
+Progman | Program Manager | ex=200080 cloaked=0
+== after Win+D
+HwndWrapper[Macify;;5a3a9e91-584d-4d9b-80d0-7f20bd485864] | Macify Dock | ex=8080088 cloaked=0
+HwndWrapper[Macify;;46fba86a-6bb5-4374-aedc-634c505a531e] | Macify Menu Bar | ex=8080088 cloaked=0
+HwndWrapper[Macify;;820ba354-5313-4bf0-ad13-2a8867e70ab0] | Home Screen | ex=8000080 cloaked=0
+Progman | Program Manager | ex=200080 cloaked=0
+#32770 | System Properties | ex=10101 cloaked=0
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+PseudoConsoleWindow |  | ex=8000080 cloaked=0
+CASCADIA_HOSTING_WINDOW_CLASS | C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent | ex=200100 cloaked=0
+PseudoConsoleWindow |  | ex=8000080 cloaked=0
+CASCADIA_HOSTING_WINDOW_CLASS | Administrator: Anaconda PowerShell Prompt | ex=200100 cloaked=0
+Notepad | Untitled - Notepad | ex=110 cloaked=0
+Notepad | Untitled - Notepad | ex=110 cloaked=0
+Notepad | Untitled - Notepad | ex=110 cloaked=0
+== after Win+Tab
+ThumbnailDeviceHelperWnd |  | ex=8280088 cloaked=1
+HwndWrapper[Macify;;8238b0d6-3de0-4ca5-82f3-f90677b0ee38] | App Switcher | ex=88 cloaked=0
+HwndWrapper[Macify;;5a3a9e91-584d-4d9b-80d0-7f20bd485864] | Macify Dock | ex=8080088 cloaked=0
+HwndWrapper[Macify;;46fba86a-6bb5-4374-aedc-634c505a531e] | Macify Menu Bar | ex=8080088 cloaked=0
+Notepad | Untitled - Notepad | ex=110 cloaked=0
+HwndWrapper[Macify;;820ba354-5313-4bf0-ad13-2a8867e70ab0] | Home Screen | ex=8000080 cloaked=0
+#32770 | System Properties | ex=10101 cloaked=0
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+DummyDWMListenerWindow |  | ex=8200080 cloaked=1
+PseudoConsoleWindow |  | ex=8000080 cloaked=0
+CASCADIA_HOSTING_WINDOW_CLASS | C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent | ex=200100 cloaked=0
+PseudoConsoleWindow |  | ex=8000080 cloaked=0
+CASCADIA_HOSTING_WINDOW_CLASS | Administrator: Anaconda PowerShell Prompt | ex=200100 cloaked=0
+Notepad | Untitled - Notepad | ex=110 cloaked=0
+Notepad | Untitled - Notepad | ex=110 cloaked=0
+Notepad | Untitled - Notepad | ex=110 cloaked=0
+Progman | Program Manager | ex=200080 cloaked=0
