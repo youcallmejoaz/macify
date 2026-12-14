@@ -20,7 +20,7 @@ namespace Macify.UI;
 /// </summary>
 public sealed class HomeIndicator
 {
-    const double W = 300, H = 44; // tall enough that a touch on the bar lands on Macify, not on Windows' edge zone
+    const double W = 260, H = 26;
     readonly Window _win;
     readonly Rectangle _pill;
     readonly Shell _shell;
@@ -173,7 +173,6 @@ public sealed class HomeIndicator
 
     void Decide(double dx, double dy, double ms)
     {
-        if (Settings.Current.DebugPager) Log.Info($"home bar: dx={dx:0} dy={dy:0} rest={ms:0}ms at {DateTime.Now:HH:mm:ss.fff}");
         if (Math.Abs(dx) > 70 && Math.Abs(dx) > Math.Abs(dy) * 1.3) { SwitchApp(dx > 0); return; }
         // iPadOS rules: lift while still moving = home; rest the finger first = app switcher (far) or Dock (short)
         if (dy > -25) return;                                      // a tap: nothing

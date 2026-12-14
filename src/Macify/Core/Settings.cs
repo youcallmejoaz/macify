@@ -102,8 +102,6 @@ public sealed class Settings
 
     // Taskbar state before Macify touched it (-1 = untouched)
     public int TaskbarStateBackup { get; set; } = -1;
-    /// <summary>Windows' own "touch taskbar" setting before tablet mode turned it off: -2 = untouched, -1 = was not set.</summary>
-    public int TouchTaskbarBackup { get; set; } = -2;
 
     // ---------------- persistence ----------------
     public static string Dir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Macify");
