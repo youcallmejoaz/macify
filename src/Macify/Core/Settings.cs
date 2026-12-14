@@ -37,6 +37,10 @@ public sealed class Settings
     public bool DockShowTrash { get; set; } = true;
     public bool DockShowRecents { get; set; } = true;
     public List<DockItem>? Pinned { get; set; }
+    /// <summary>Tablet mode: the apps kept on the iPad Home Screen, in order (AppsFolder ids). Null = not set up yet.</summary>
+    public List<string>? HomeApps { get; set; }
+    /// <summary>Tablet mode: recently opened apps, for App Library Suggestions.</summary>
+    public List<string>? RecentApps { get; set; }
 
     // Menu bar
     public bool MenuBarEnabled { get; set; } = true;
