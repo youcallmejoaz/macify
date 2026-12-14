@@ -48,7 +48,7 @@ public sealed class HomeIndicator
         };
         SetPill(dark: true);
         // like iPadOS: the pill turns dark over light content and light over dark content
-        _contrast = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => UpdateContrast(), Dispatcher.CurrentDispatcher);
+        _contrast = new DispatcherTimer(TimeSpan.FromMilliseconds(350), DispatcherPriority.Background, (_, _) => UpdateContrast(), Dispatcher.CurrentDispatcher);
         root.Children.Add(_pill);
         _win.Content = root;
 
