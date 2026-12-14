@@ -241,7 +241,8 @@ public sealed class Shell
         if (hwnd == IntPtr.Zero || Native.GetClass(hwnd) != "Windows.UI.Core.CoreWindow") return false;
         Native.GetWindowThreadProcessId(hwnd, out uint pid);
         var exe = Native.GetProcessPath(pid) ?? "";
-        return exe.EndsWith("StartMenuExperienceHost.exe", StringComparison.OrdinalIgnoreCase);
+        // older Windows 11 hosts Start in StartMenuExperienceHost; newer builds in SearchHost (Start and Search share it)
+        return exe.EndsWith("StartMenuExperienceHost.exe", StringComparison.OrdinalIgnoreCase) || exe.EndsWith("SearchHost.exe", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Tablet mode has no Start menu: a swipe up from the bottom always means "go home", even when
